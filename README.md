@@ -1,6 +1,6 @@
 # Redmi K60 (Mondrian) Linux 移植
 
-本仓库记录 Redmi K60 的 Linux 适配进度和上游 `make` 编译方法。内核源码与设备树单独维护在 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian)。
+本仓库记录 Redmi K60 的 Linux 适配进度和上游 `make` 编译方法。内核源码与设备树维护在 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian)，Debian 用户空间模块和系统配置维护在 [linux-mondrian-debian 仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)。
 
 ## Wi-Fi（QCA6490）
 
@@ -41,7 +41,7 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 | Wi-Fi | QCA6490 / ath11k PCIe 已工作；2.4/5 GHz 扫描、5 GHz 双天线连接、DHCP、DNS 和 HTTPS 访问成功，重启后自动连接和联网已通过 |
 | 其他外设 | 蓝牙、相机和蜂窝网络未适配；扬声器适配按用户要求暂停 |
 
-内核适配源码和设备树已推送至内核仓库的 `k60/7.3.4-port` 分支，提交为 `ae68cf2`。该分支从 Gitea 上已有的 Linux 源码快照派生，保留 `main` 不变；只包含内核源码和设备树，不含构建产物或原厂固件。
+内核适配源码和设备树已合并到内核仓库 `main`，合并提交为 `f2375f7`，设备适配提交为 `ae68cf2`。仓库只包含内核源码和设备树，不含构建产物或原厂固件。Debian 系统模块已单独放入公开的 `linux-mondrian-debian` 仓库。
 
 GPU 使用 `sm8475-xiaomi-mondrian-gpu.dtsi` 和主线 `drm/msm`，当前启动参数为 `msm.separate_gpu_kms=0`，DPU 和 Adreno 绑定到同一个 DRM 设备。本机所用的 SQE、GMU 和签名固件从手机原 Android vendor 分区提取，分别存放在 `/usr/lib/firmware/qcom/a730_sqe.fw`、`/usr/lib/firmware/qcom/gmu_gen70000.bin` 和 `/usr/lib/firmware/qcom/mondrian/a730_zap.*`；项目不分发这些固件。
 
@@ -53,7 +53,7 @@ GPU 使用 `sm8475-xiaomi-mondrian-gpu.dtsi` 和主线 `drm/msm`，当前启动�
 
 公开厂商显示代码将本机面板 ID 归入 NT37801 DSC 配置组，使用 Novatek 专用 DSC 速率控制表和首行 BPG offset 13。参考 [Diting 的 DSI 补丁](https://github.com/royka1/diting-ubuntu/blob/main/kernel/patches/0011-drm-msm-dsi-Let-panels-supply-DSC-rate-control-param.patch)，本地内核已调整 DSI 代码以保留面板提供的压缩参数。
 
-原生显示适配已推送至内核仓库的 `k60/7.3.4-port` 分支：`panel-xiaomi-m11a-42-02-0a.c` 实现 K60 面板，`sm8475-xiaomi-mondrian-native-display.dts` 启用 DPU、DSI 和 GPIO 86 TE。135 条面板初始化命令的内容、类型及延时已与手机原厂设备树核对；按照 DSC 公式计算的 6 个关键值与面板 `0x91` 命令一致。
+原生显示适配已合并至内核仓库 `main`：`panel-xiaomi-m11a-42-02-0a.c` 实现 K60 面板，`sm8475-xiaomi-mondrian-native-display.dts` 启用 DPU、DSI 和 GPIO 86 TE。135 条面板初始化命令的内容、类型及延时已与手机原厂设备树核对；按照 DSC 公式计算的 6 个关键值与面板 `0x91` 命令一致。
 
 60 Hz 原生显示镜像已写入 `boot_b` 并启动 Debian。内核日志显示 DPU 接管 framebuffer，`DSI-1` 已连接；GNOME 同时使用 DPU 和 Adreno 渲染节点。GPU 和显示控制器分别注册为两个 DRM 设备时，5 秒移动图案实测 58.48 次动画回调/秒，DPU 计数约 59 帧/秒。将二者合并到同一个 DRM 设备后，帧缓冲从跨设备导入的线性格式切换为直接分配的高通压缩格式；同一测试得到 57.50 次动画回调/秒，DPU 计数约 58 帧/秒。用户反馈快速滚动更流畅且碎块减少，移动图案没有看到碎块。
 
@@ -82,7 +82,7 @@ UFS 设备树位于 `arch/arm64/boot/dts/qcom/sm8475-xiaomi-mondrian-ufs.dtsi`�
 以下命令在 ARM64 交叉编译主机上运行，要求安装 `aarch64-linux-gnu-gcc` 和 Linux 内核构建依赖。
 
 ```sh
-git clone --branch k60/7.3.4-port https://git.ltyliu.top/liu/linux-mondrian.git
+git clone https://git.ltyliu.top/liu/linux-mondrian.git
 cd linux-mondrian
 
 export ARCH=arm64
@@ -99,7 +99,7 @@ make O=out -j"$(nproc)" Image qcom/sm8475-xiaomi-mondrian.dtb
 
 构建手机 UFS 根文件系统所用内核时，UFS 主机、Qualcomm UFS 驱动、QMP UFS PHY、Btrfs 与 initramfs 支持需设为内建（`=y`）；触摸还需将 `CONFIG_SPI_QCOM_GENI` 和 `CONFIG_TOUCHSCREEN_GOODIX_BERLIN_SPI` 设为 `y`；GPU 需将 `CONFIG_DRM`、`CONFIG_DRM_MSM` 和 `CONFIG_QCOM_LLCC` 设为 `y`。当前显示配置将 `CONFIG_DRM_SIMPLEDRM` 和 `CONFIG_DRM_FBDEV_EMULATION` 设为 `y`，并关闭 `CONFIG_FB_SIMPLE`。可用 `make O=out menuconfig` 配置后，再运行上面的 `Image` 和 DTB 目标。内核源码仓库提供内核与原始设备树；本节说明最终 DTB 和 Android boot image 的设备侧打包要求。
 
-上面的克隆命令切换到 K60 适配分支。原生显示还需启用 `CONFIG_DRM_MSM_DPU`、`CONFIG_DRM_MSM_DSI`、`CONFIG_DRM_MSM_DSI_7NM_PHY`、`CONFIG_DRM_PANEL_XIAOMI_M11A_42_02_0A`、`CONFIG_SM_DISPCC_8450` 和 `CONFIG_BACKLIGHT_CLASS_DEVICE`，并使用原生显示 DTB 目标：
+主分支包含 K60 适配。原生显示还需启用 `CONFIG_DRM_MSM_DPU`、`CONFIG_DRM_MSM_DSI`、`CONFIG_DRM_MSM_DSI_7NM_PHY`、`CONFIG_DRM_PANEL_XIAOMI_M11A_42_02_0A`、`CONFIG_SM_DISPCC_8450` 和 `CONFIG_BACKLIGHT_CLASS_DEVICE`，并使用原生显示 DTB 目标：
 
 ```sh
 make O=out -j"$(nproc)" Image qcom/sm8475-xiaomi-mondrian-native-display.dtb
@@ -150,6 +150,7 @@ file "$OUT/mondrian-debian-native-unified-fw-repacked-large-console.img"
 
 ## 内核源码
 
-- [内核仓库 K60 适配分支](https://git.ltyliu.top/liu/linux-mondrian/src/branch/k60/7.3.4-port)
-- [Mondrian 板级 DTS](https://git.ltyliu.top/liu/linux-mondrian/src/branch/k60/7.3.4-port/arch/arm64/boot/dts/qcom/sm8475-xiaomi-mondrian.dts)
-- [Qualcomm DTS Makefile 注册项](https://git.ltyliu.top/liu/linux-mondrian/src/branch/k60/7.3.4-port/arch/arm64/boot/dts/qcom/Makefile)
+- [内核仓库 `main`](https://git.ltyliu.top/liu/linux-mondrian/src/branch/main)
+- [Debian 系统模块仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)
+- [Mondrian 板级 DTS](https://git.ltyliu.top/liu/linux-mondrian/src/branch/main/arch/arm64/boot/dts/qcom/sm8475-xiaomi-mondrian.dts)
+- [Qualcomm DTS Makefile 注册项](https://git.ltyliu.top/liu/linux-mondrian/src/branch/main/arch/arm64/boot/dts/qcom/Makefile)
