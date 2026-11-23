@@ -22,26 +22,52 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 
 ## 适配状态
 
-状态更新：2026-11-19。
+状态更新：2026-11-23。
 
 | 项目 | 当前状态 |
 | --- | --- |
 | 启动 | Linux 7.3.4 已从 UFS 持久启动，Debian 进入 GDM 登录界面 |
 | 存储 | SM8475 UFS 控制器和 QMP PHY 工作；userdata 使用 Btrfs，`@root` 与 `@home` 子卷正常挂载，文件系统扩展至约 462 GiB |
-| 显示 | 原生 DPU 与 DSI 驱动已接管屏幕，GNOME Wayland 使用 GPU 渲染；Settings 已恢复 GPU 渲染，Firefox 和 Settings 快速缩放窗口时仍有卡顿与撕裂 |
-| 触摸 | Goodix GT9916S 通过主线 Berlin SPI 驱动工作；重启后可自动使用，用户确认点击位置和多指操作正常 |
-| GPU | Adreno 730v3 以 `FD725` 工作；Mesa 25.0.7 的 OpenGL ES 无屏绘制通过，普通用户连续 24 轮绘制通过 |
-| 屏幕键盘 | 250% 横屏时的底部按键截断已修复；重启后用户确认空格和 `?123` 能使用 |
-| 刷新率 | 1440×3200 的 60 Hz、120 Hz 均已启用；GNOME“显示器”可切换，双向切换后画面和触摸正常 |
-| CPU 信息 | 已修复 libgtop 的 ARM 核心名称识别；GNOME“关于”显示 Cortex-X2、Cortex-A710 × 3、Cortex-A510 × 4 |
-| 按键与休眠 | 音量键、电源键及短按睡眠/唤醒正常 |
-| 电池与有线充电 | 电池状态读取和基础充电已工作；原装 67 W 充电器可充电，USB PD PPS 自动认证已配置 |
-| USB | OTG 已识别 U 盘，安装 NTFS 用户态驱动后大分区可正常访问；USB ACM 在 OTG 镜像下未被电脑识别，早期故障串口恢复仍待处理 |
-| 调试与 SSH | USB ACM 曾用于登录系统和读取内核日志；SSH 已启用，可通过 Wi-Fi 登录普通账户 |
-| Wi-Fi | QCA6490 / ath11k PCIe 已工作；2.4/5 GHz 扫描、5 GHz 双天线连接、DHCP、DNS 和 HTTPS 访问成功，重启后自动连接和联网已通过 |
-| 其他外设 | 蓝牙、相机和蜂窝网络未适配；扬声器适配按用户要求暂停 |
+| 显示 | 原生 DPU 与 DSI 驱动已接管屏幕，支持 1440×3200 60/120 Hz 切换；GNOME Wayland 与 Settings 均使用 GPU 渲染；已修复 `FB_DAMAGE_CLIPS` 负坐标帧拒绝与 `vkmark` 300% 缩放 `wl_surface error 2` |
+| 触摸 | Goodix GT9916S 通过主线 Berlin SPI 驱动工作；重启后自动启用，支持多指触控 |
+| GPU | Adreno 730v3 以 `FD725` 工作；Mesa OpenGL ES 与 Vulkan 渲染及游戏均正常 |
+| 屏幕键盘 | 250% 横屏时的底部按键截断已修复；重构高度逻辑后空格与符号键正常 |
+| CPU 信息 | 已修复 `libgtop` 2.41.3 的 ARM 核心名称识别；GNOME“关于”显示 Cortex-X2、Cortex-A710 × 3、Cortex-A510 × 4 |
+| 按键与休眠 | 音量键、电源键及短按 s2idle 挂起/唤醒正常；独立电源键模块禁用 PMK8350 S2 硬复位 |
+| Wi-Fi | QCA6490 / ath11k PCIe 已工作；2.4/5 GHz 扫描、5 GHz 双天线连接、DHCP、DNS 与 HTTPS 正常，重启后自动联网 |
+| 蓝牙 | QCA6490 UART20 已工作；扫描、配对、连接及重启后通过本地服务配置固定本地管理地址正常 |
+| 扬声器与听筒 | 双 AW88261 功放（顶部 `0x34` / 底部 `0x35`）与 TLMM GPIO52 模拟开关正常；UCM2 提供 `Stereo speakers` 与 `SplitPCM` 单声道 `Earpiece`，支持桌面热切换与独立音量 |
+| 前置摄像头 | OV16A1Q（`cci0_i2c0 0x10`）+ WL2866D PMIC + SM8450 CAMSS + `camcc` 共享时钟/GDSC 保持已适配；配合 `libcamera 0.7.1` Adreno `DebayerEGL` GPU 去马赛克与 AWB 抑闪补丁，30 fps 重复采集与 PipeWire 正常 |
+| 电池与有线充电 | `qcom_battmgr` 已修正 Mondrian 属性编号与状态通知；不拔线重启即刻显示充电，小米 67 W UVDM 认证后 BQ2597x 2:1 电荷泵已工作（实测 55–57% 电量下电荷泵 32.96 W / 电池净输入 30.04 W）；支持第三方标准 USB-PD PPS 回退；无线充电暂未适配 |
+| USB OTG | 不拔线冷重启支持带 PD 充电的扩展坞（`[host]`/`[sink]`）与 U 盘自动挂载；纯 OTG 反向供电 5.20 V，`[source]`/`[host]` 自动挂载 FAT/NTFS U 盘（直接读取 24.2 MB/s） |
+| 调试与 SSH | USB ACM 可用于 initramfs 与早期启动救援，登录后自动让位给 OTG；Wi-Fi SSH 已启用并关闭 root 直登 |
+| 尚未适配 | 后置摄像头、蜂窝网络、无线充电、蓝牙音频与磁盘休眠（hibernation） |
 
-内核适配源码和设备树已合并到内核仓库 `main`，合并提交为 `f2375f7`，设备适配提交为 `ae68cf2`。仓库只包含内核源码和设备树，不含构建产物或原厂固件。Debian 系统模块已单独放入公开的 `linux-mondrian-debian` 仓库。
+内核适配源码和设备树已合并至 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian) `main` 分支（初始合并提交 `f2375f7` 起持续更新），只包含内核源码和设备树，不含构建产物或原厂固件。Debian 用户空间模块、音频拓扑源码、UCM2、`libcamera`/`vkmark`/`gnome-shell`/`libgtop` 补丁、系统规则与启动辅助脚本维护在 [linux-mondrian-debian 仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)。
+
+## 新增外设适配要点
+
+### 蓝牙（QCA6490 UART20）
+
+`sm8475-xiaomi-mondrian-wifi.dtsi` 启用 `uart20`（GPIO 76–79）和 `qcom,wcn6855-bt`，复用 WCN6855 PMU 供电序列，内核启用 `BT_LE=y` 与 `BT_HCIUART_QCA`。本机使用设备 `bluetooth_b` 分区固件（留在手机本地，不随源码分发）。因该固件未写入固定公共地址，`linux-mondrian-debian` 中的 `mondrian-bluetooth-address.service` 会在本机首次生成并持久化保存一个随机本地管理地址（`02:...`），在每次重启时配置给控制器。
+
+### 扬声器与听筒（AW88261 + AudioReach）
+
+- 硬件路径：`0x34` 对应顶部、`0x35` 对应底部两颗 AW88261；TLMM `gpio52` 经 `simple-audio-mux` 控制 `Top Route MUX` 在 `Speaker`（低电平）与 `Earpiece`（高电平）间切换。
+- 驱动修复：`sound/soc/codecs/aw88261.c` 将 `aw88261_start()` 门控至 `dapm_active && stream_active`，在听筒模式下完全关断底部 `0x35`，并在 `Music` / `Receiver` 档案切换时保留 ALSA 音量配置。
+- 拓扑与 UCM2：`linux-mondrian-debian/audio/` 提供 48 kHz、4×32 bit Tertiary TDM（`0x0800101b` 同步参数与本机 ACDB 一致）拓扑源码及 UCM2；扬声器模式使用 −3.0 dB 硬件增益（ALSA `348`），听筒模式使用原厂 `Receiver` 档案 0.0 dB（ALSA `360`）并通过 PipeWire 原生 `SplitPCM` 将双声道混为单声道送入顶部功放。
+
+### 前置摄像头（OV16A1Q + WL2866D + CAMSS）
+
+- 硬件与内核：`drivers/regulator/wl2866d-regulator.c` 驱动 I2C5 0x28 相机 PMIC；`drivers/media/i2c/ov16a1q.c` 驱动 `cci0_i2c0 0x10` 的 OV16A1Q（芯片 ID `0x1641`、`SBGGR10_1X10`、曝光下限 `32`、`orientation = <0>`、`rotation = <0>`）；`drivers/media/platform/qcom/camss/` 补齐 SM8450/SM8475 CSIPHY/CSID/VFE 资源与 `camss_formats` 接线（`msm_csiphy4 -> msm_csid0 -> msm_vfe0_rdi0`）。
+- 时钟与电源域稳定：`drivers/clk/qcom/camcc-sm8450.c` 将 33 个 PLL RCG 切为 `clk_rcg2_shared_ops`，为 9 个 GDSC 启用 `RETAIN_FF_ENABLE` 并标记 `CAM_CC_SLEEP_CLK` 为关键时钟，解决重复开关流与模块重载时 GDSC 卡死。
+- 用户空间：`linux-mondrian-debian/camera/` 提供 `ov16a1q.yaml` 黑电平/流水线调优文件以及 `libcamera 0.7.1-1~bpo13+1+mondrian1` 补丁（启用 Adreno 725 OpenGL ES 3.2 `DebayerEGL`、注册 `CameraSensorHelperOv16a1q` / `CameraSensorProperties`，并在 `Awb::process` 增加暗帧/过曝保持、增益限幅及指数平滑）。
+
+### 电池、67 W 快充与 USB OTG
+
+- `drivers/power/supply/qcom_battmgr.c` 修正供电关联名 `"qcom-battmgr-bat"` 并在 ADSP `charger_pd` 就绪及 USB/无线通知时触发 `power_supply_changed()`，消除重启后需重新拔插才显示充电的问题；同时修正 Mondrian 的 `apdo_max`（45）与 `power_max`（46）编号，导出 `bq2597x_*`、`connector_temp`、`thermal_level`、`constant_current`，并静默过滤 ADSP 周期性 `0x50` 消息。
+- `drivers/usb/typec/ucsi/ucsi.c` 对齐 `ucsi_register_port()` 与 `ucsi_partner_change()` 角色判定，使开机已插 PD 扩展坞/OTG 设备时保持 USB 主机角色。
+- 在手机端配合本地守护进程完成电量计与小米 UVDM 认证后，BQ2597x 2:1 电荷泵可在 55–57% 电量实测输出 8.912 V / 3.698 A（32.96 W）、电池净输入 4.280 V / 7.019 A（30.04 W）；非小米适配器自动回退标准 USB-PD PPS，OTG 主机外设在线时自动避让 `data_role`。因厂商认证种子不随公开仓库分发，相关认证脚本与种子仅保存在本地。
 
 GPU 使用 `sm8475-xiaomi-mondrian-gpu.dtsi` 和主线 `drm/msm`，当前启动参数为 `msm.separate_gpu_kms=0`，DPU 和 Adreno 绑定到同一个 DRM 设备。本机所用的 SQE、GMU 和签名固件从手机原 Android vendor 分区提取，分别存放在 `/usr/lib/firmware/qcom/a730_sqe.fw`、`/usr/lib/firmware/qcom/gmu_gen70000.bin` 和 `/usr/lib/firmware/qcom/mondrian/a730_zap.*`；项目不分发这些固件。
 
@@ -99,10 +125,18 @@ make O=out -j"$(nproc)" Image qcom/sm8475-xiaomi-mondrian.dtb
 
 构建手机 UFS 根文件系统所用内核时，UFS 主机、Qualcomm UFS 驱动、QMP UFS PHY、Btrfs 与 initramfs 支持需设为内建（`=y`）；触摸还需将 `CONFIG_SPI_QCOM_GENI` 和 `CONFIG_TOUCHSCREEN_GOODIX_BERLIN_SPI` 设为 `y`；GPU 需将 `CONFIG_DRM`、`CONFIG_DRM_MSM` 和 `CONFIG_QCOM_LLCC` 设为 `y`。当前显示配置将 `CONFIG_DRM_SIMPLEDRM` 和 `CONFIG_DRM_FBDEV_EMULATION` 设为 `y`，并关闭 `CONFIG_FB_SIMPLE`。可用 `make O=out menuconfig` 配置后，再运行上面的 `Image` 和 DTB 目标。内核源码仓库提供内核与原始设备树；本节说明最终 DTB 和 Android boot image 的设备侧打包要求。
 
-主分支包含 K60 适配。原生显示还需启用 `CONFIG_DRM_MSM_DPU`、`CONFIG_DRM_MSM_DSI`、`CONFIG_DRM_MSM_DSI_7NM_PHY`、`CONFIG_DRM_PANEL_XIAOMI_M11A_42_02_0A`、`CONFIG_SM_DISPCC_8450` 和 `CONFIG_BACKLIGHT_CLASS_DEVICE`，并使用原生显示 DTB 目标：
+主分支包含 K60 全部已验证适配。除上述基础配置外，按功能启用的相关内核配置项如下：
+
+- **显示**：`CONFIG_DRM_MSM_DPU=y`、`CONFIG_DRM_MSM_DSI=y`、`CONFIG_DRM_MSM_DSI_7NM_PHY=y`、`CONFIG_DRM_PANEL_XIAOMI_M11A_42_02_0A=y`、`CONFIG_SM_DISPCC_8450=y`、`CONFIG_BACKLIGHT_CLASS_DEVICE=y`
+- **Wi-Fi 与蓝牙**：`CONFIG_ATH11K=m`、`CONFIG_ATH11K_PCI=m`、`CONFIG_PCI_PWRCTRL_PWRSEQ=m`、`CONFIG_BT=m`、`CONFIG_BT_LE=y`、`CONFIG_BT_HCIUART=m`、`CONFIG_BT_HCIUART_QCA=y`、`CONFIG_SERIAL_QCOM_GENI=y`
+- **音频（扬声器 + 听筒）**：`CONFIG_SND_SOC_AW88261=m`、`CONFIG_SND_SOC_SIMPLE_MUX=m`、`CONFIG_SND_SOC_SC8280XP=m`、`CONFIG_QCOM_Q6V5_PAS=m`、`CONFIG_QCOM_PD_MAPPER=m`
+- **前置摄像头**：`CONFIG_REGULATOR_WL2866D=m`、`CONFIG_VIDEO_OV16A1Q=m`、`CONFIG_QCOM_CAMSS=m`、`CONFIG_SM_CAMCC_8450=m`、`CONFIG_DMABUF_HEAPS_SYSTEM=m`
+- **电池、快充与 USB Type-C**：`CONFIG_BATTERY_QCOM_BATTMGR=m`、`CONFIG_TYPEC_UCSI=m`、`CONFIG_UCSI_PMIC_GLINK=m`
+
+使用原生显示 DTB 目标编译内核与模块（`scripts/config` 或 `menuconfig` 启用上述配置后执行）：
 
 ```sh
-make O=out -j"$(nproc)" Image qcom/sm8475-xiaomi-mondrian-native-display.dtb
+make O=out -j"$(nproc)" Image modules qcom/sm8475-xiaomi-mondrian-native-display.dtb
 ```
 
 ## 打包为 Android boot image
@@ -112,8 +146,8 @@ make O=out -j"$(nproc)" Image qcom/sm8475-xiaomi-mondrian-native-display.dtb
 打包前准备这三个文件：
 
 - `Image`：上一步编译的 ARM64 内核。
-- `initramfs-unified-fw.cpio.gz`：gzip 压缩的 `newc` initramfs，包含静态 BusyBox、`/init`、`/etc/k60-root.uuid` 和从本机取得的 GPU 固件。本机 `/init` 按 GPT 分区名找到 `userdata`，核对 Btrfs UUID，挂载 `@root` 后切换到 Debian 的 `/sbin/init`。
-- `mondrian-unified-fw.dtb`：为手机启动准备的最终原生显示 DTB。除板级 DTS 外，还需包含实际内存区间和保留区、`/chosen/bootargs`、initramfs 起止地址，以及当前 ABL 会应用的 B 槽 DTBO 符号。当前设备启动参数中的 `dtbo_idx` 为 34；直接把 Kbuild 生成的原始 DTB 作为最终 DTB 会漏掉这些启动配置。
+- `initramfs-unified-fw.cpio.gz`：gzip 压缩的 `newc` initramfs，包含静态 BusyBox、`/init`（见 `linux-mondrian-debian/boot/mondrian-debian-init`）、`/etc/k60-root.uuid` 和从本机取得的 GPU 固件。本机 `/init` 按 GPT 分区名找到 `userdata`，核对 Btrfs UUID，挂载 `@root` 后切换到 Debian 的 `/sbin/init`。
+- `mondrian-unified-fw.dtb`：为手机启动准备的最终原生显示 DTB（可使用 `linux-mondrian-debian/boot/prepare-mondrian-dtb.py` 注入 DTBO 符号表）。除板级 DTS 外，还需包含实际内存区间和保留区、`/chosen/bootargs`、initramfs 起止地址，以及当前 ABL 会应用的 B 槽 DTBO 符号。当前设备启动参数中的 `dtbo_idx` 为 34；直接把 Kbuild 生成的原始 DTB 作为最终 DTB 会漏掉这些启动配置。
 
 以下变量使用本机已运行的 UFS 镜像构建目录；如果 `Image`、initramfs 或最终 DTB 放在其他目录，请对应修改路径：
 
