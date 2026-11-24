@@ -2,6 +2,18 @@
 
 本仓库记录 Redmi K60 的 Linux 适配进度和上游 `make` 编译方法。内核源码与设备树维护在 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian)，Debian 用户空间模块和系统配置维护在 [linux-mondrian-debian 仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)。
 
+## 目录
+
+- [设备](#设备)
+- [适配状态](#适配状态)
+- [Wi-Fi（QCA6490）](#wi-fiqca6490)
+- [新增外设适配要点](#新增外设适配要点)
+- [编译内核](#编译内核)
+- [使用 Debian 用户空间仓库](#使用-debian-用户空间仓库)
+- [构建 Debian 系统](#构建-debian-系统)
+- [将 Debian 用户空间内置到 Debian 系统镜像中](#将-debian-用户空间内置到-debian-系统镜像中)
+- [源码与仓库索引](#源码与仓库索引)
+
 ## Wi-Fi（QCA6490）
 
 Wi-Fi 使用主线 ath11k PCI 驱动。设备树启用 PCIe 0、SM8475 专用 QMP PHY 和 WCN6855 电源时序，PCIe MSI 由控制器提供。接线与电源来自本机原厂运行时设备树；同 SoC 的 PHY/MSI 方案参考 [diting-ubuntu](https://github.com/royka1/diting-ubuntu)。源码已包含 SM8475 PHY，无需再导入该 PHY 补丁。
@@ -115,61 +127,323 @@ UFS 设备树位于 `arch/arm64/boot/dts/qcom/sm8475-xiaomi-mondrian-ufs.dtsi`�
 
 当前 UFS 启动配置将 Qualcomm UFS、SM8475 QMP UFS PHY 和 Btrfs 编入内核。Android boot image 包含内核、initramfs 和设备树；Debian Btrfs rootfs 单独放在手机 `userdata` 分区，不嵌入 boot image。
 
-## 编译内核与设备树
+---
 
-以下命令在 ARM64 交叉编译主机上运行，要求安装 `aarch64-linux-gnu-gcc` 和 Linux 内核构建依赖。
+## 编译内核
+
+### 环境变量约定
+
+下文所有命令均使用以下占位符变量，请按本机路径替换或直接导出到当前 Shell 会话：
+
+| 变量 | 说明 | 示例值 |
+| --- | --- | --- |
+| `$WORKSPACE` | 本地工作根目录 | `/work/k60` |
+| `$KERNEL_SRC` | 内核源码目录（`linux-mondrian`） | `$WORKSPACE/linux-mondrian` |
+| `$KERNEL_OUT` | 内核独立构建输出目录（`make O=`） | `$WORKSPACE/out/kernel` |
+| `$DEBIAN_REPO` | Debian 用户空间模块仓库（`linux-mondrian-debian`） | `$WORKSPACE/linux-mondrian-debian` |
+| `$ARCH` | 目标架构（固定 `arm64`） | `arm64` |
+| `$CROSS_COMPILE` | ARM64 交叉编译工具链前缀 | `aarch64-linux-gnu-` |
+| `$DTB_TARGET` | Kbuild 设备树编译目标 | `qcom/sm8475-xiaomi-mondrian-native-display.dtb` |
+| `$REF_DTB` | 从本机原厂备份提取的参考运行时 FDT | `$WORKSPACE/device-ref/stock.dtb` |
+| `$DTBO_IMG` | 从本机原厂备份提取的活动槽位 `dtbo` 分区镜像 | `$WORKSPACE/device-ref/dtbo_b.img` |
+| `$DTBO_INDEX` | 当前设备 ABL 使用的 DTBO 索引（来自内核命令行 `dtbo_idx`） | `34` |
+| `$ROOTFS_UUID` | 手机 `userdata` 分区 Btrfs 文件系统 UUID | `00000000-0000-0000-0000-000000000000` |
+| `$INITRAMFS_DIR` | initramfs 打包临时目录 | `$WORKSPACE/out/initramfs-root` |
+| `$INITRAMFS_IMG` | 生成的 initramfs 镜像路径 | `$WORKSPACE/out/initramfs.cpio.gz` |
+| `$FINAL_DTB` | 经 ABL symbol 注入后的最终 DTB 路径 | `$WORKSPACE/out/mondrian-final.dtb` |
+| `$MOD_STAGING` | 内核模块暂存安装目录（或直接指向 rootfs 挂载点） | `$WORKSPACE/out/modules-staging` |
+| `$BOOT_IMG` | 生成的 Android boot image v2 路径 | `$WORKSPACE/out/mondrian-boot.img` |
+| `$BOOT_SLOT` | 目标设备当前活动槽位（`a` 或 `b`） | `b` |
+| `$TARGET_USER` | 目标设备 Debian 普通管理员账户 | `debian` |
+| `$TARGET_HOST` | 目标设备 IP 或主机名 | `192.168.1.50` |
+
+> 提示：本文档在每个代码块前均标明适用环境：**`【宿主机】`** 表示 x86_64/arm64 构建主机；**`【目标机】`** 表示运行 Debian 的 Redmi K60。
+
+---
+
+### 1. 前置条件
+
+#### 1.1 宿主机环境要求
+
+- 操作系统：64 位 Linux（Debian 12/13、Ubuntu 24.04+ 或 Fedora 40+，均已验证）。
+- 磁盘空间：内核源码与增量构建产物至少预留 15 GiB；若同时构建 Debian 根文件系统，建议预留 40 GiB 以上。
+- 硬件前提：目标设备已解锁 Bootloader，且已提前备份活动槽位（如 `boot_b`、`dtbo_b`、`vendor_boot_b`）及原厂 FDT / 固件（本仓库不分发原厂固件）。
+
+#### 1.2 安装宿主机依赖
+
+**`【宿主机 - Debian / Ubuntu】`**
 
 ```sh
-git clone https://git.ltyliu.top/liu/linux-mondrian.git
-cd linux-mondrian
+sudo apt-get update
+sudo apt-get install -y \
+  git build-essential bc bison flex libssl-dev libelf-dev libncurses-dev \
+  gcc-aarch64-linux-gnu device-tree-compiler python3 cpio gzip xz-utils \
+  android-sdk-libsparse-utils fastboot busybox-static ccache
+```
 
+**`【宿主机 - Fedora】`**
+
+```sh
+sudo dnf install -y \
+  git make gcc gcc-aarch64-linux-gnu bc bison flex openssl-devel elfutils-libelf-devel \
+  ncurses-devel dtc python3 cpio gzip xz android-tools busybox ccache
+```
+
+- `mkbootimg`：如发行版未自带，可从 [AOSP mkbootimg](https://android.googlesource.com/platform/system/tools/mkbootimg/+/refs/heads/main/mkbootimg.py) 获取单文件 Python 脚本并放入 `$PATH`。
+- 若宿主机本身为 ARM64（如在手机本机编译），无需安装交叉编译器，将 `$CROSS_COMPILE` 留空即可。
+
+---
+
+### 2. 操作步骤
+
+1. **获取源码与选择分支**：克隆 `linux-mondrian`（内核与设备树）与 `linux-mondrian-debian`（打包辅助脚本与系统配置），确认检出 `main` 分支（基于 Linux stable `v7.3.4`）。
+2. **准备内核配置**：基于 `defconfig` 生成基础 `.config`，叠加 Redmi K60 必需配置片段（内置 UFS/Btrfs/触控/显示/GPU，模块化 Wi-Fi/蓝牙/音频/三摄/SLPI/GNSS/闪光灯/充电），必要时通过 `menuconfig` 微调。
+3. **编译内核、设备树与模块**：使用独立的 `O=$KERNEL_OUT` 目录编译 `Image`、`$DTB_TARGET` 与 `modules`。
+4. **安装模块**：将模块安装到暂存目录 `$MOD_STAGING`（或离线集成时直接安装到 `$ROOTFS_DIR`），确认生成 `/lib/modules/<KERNELRELEASE>/`。
+5. **处理 DTB 与构建 initramfs**：
+   - 使用 `prepare-mondrian-dtb.py` 为主线 DTB 注入高通 ABL 所需的 DTBO symbol，并用 `fdtoverlay` 离线验证合并无误。
+   - 使用 `mondrian-debian-init`、静态 BusyBox、`/etc/k60-root.uuid` 与本机提取的 GPU 固件打包 `initramfs.cpio.gz`。
+6. **打包 Android boot image v2**：用 `mkbootimg --header_version 2` 按 Mondrian 实机偏移封装 `Image` + `initramfs` + `FINAL_DTB`。
+7. **部署并验证**：先将模块部署到目标机并执行 `depmod`，再通过 Fastboot 将 `$BOOT_IMG` 写入目标槽位 `boot_${BOOT_SLOT}`，冷启动后检查内核版本、外设状态及 GPT 槽位标志。
+
+---
+
+### 3. 命令示例
+
+#### 3.1 初始化环境变量与克隆源码
+
+**`【宿主机】`**
+
+```sh
+export WORKSPACE="${WORKSPACE:-$HOME/k60-port}"
+export KERNEL_SRC="$WORKSPACE/linux-mondrian"
+export KERNEL_OUT="$WORKSPACE/out/kernel"
+export DEBIAN_REPO="$WORKSPACE/linux-mondrian-debian"
 export ARCH=arm64
 export CROSS_COMPILE=aarch64-linux-gnu-
+export DTB_TARGET="qcom/sm8475-xiaomi-mondrian-native-display.dtb"
 
-make O=out defconfig
-make O=out -j"$(nproc)" Image qcom/sm8475-xiaomi-mondrian.dtb
+mkdir -p "$WORKSPACE/out"
+
+git clone https://git.ltyliu.top/liu/linux-mondrian.git "$KERNEL_SRC"
+git clone https://git.ltyliu.top/liu/linux-mondrian-debian.git "$DEBIAN_REPO"
+
+# 确认分支与基线版本
+git -C "$KERNEL_SRC" checkout main
+git -C "$KERNEL_SRC" log -n 5 --oneline
+"${CROSS_COMPILE}gcc" --version
 ```
 
-生成文件：
+> 可选 `ccache` 加速：若已安装 `ccache`，可在编译命令中传入 `CC="ccache ${CROSS_COMPILE}gcc"`。
 
-- 内核：`out/arch/arm64/boot/Image`
-- Redmi K60 DTB：`out/arch/arm64/boot/dts/qcom/sm8475-xiaomi-mondrian.dtb`
+#### 3.2 生成并定制内核配置（defconfig + 配置片段 + menuconfig）
 
-构建手机 UFS 根文件系统所用内核时，UFS 主机、Qualcomm UFS 驱动、QMP UFS PHY、Btrfs 与 initramfs 支持需设为内建（`=y`）；触摸还需将 `CONFIG_SPI_QCOM_GENI` 和 `CONFIG_TOUCHSCREEN_GOODIX_BERLIN_SPI` 设为 `y`；GPU 需将 `CONFIG_DRM`、`CONFIG_DRM_MSM` 和 `CONFIG_QCOM_LLCC` 设为 `y`。当前显示配置将 `CONFIG_DRM_SIMPLEDRM` 和 `CONFIG_DRM_FBDEV_EMULATION` 设为 `y`，并关闭 `CONFIG_FB_SIMPLE`。可用 `make O=out menuconfig` 配置后，再运行上面的 `Image` 和 DTB 目标。内核源码仓库提供内核与原始设备树；本节说明最终 DTB 和 Android boot image 的设备侧打包要求。
+**`【宿主机】`**
 
-主分支包含 K60 全部已验证适配。除上述基础配置外，按功能启用的相关内核配置项如下：
-
-- **显示**：`CONFIG_DRM_MSM_DPU=y`、`CONFIG_DRM_MSM_DSI=y`、`CONFIG_DRM_MSM_DSI_7NM_PHY=y`、`CONFIG_DRM_PANEL_XIAOMI_M11A_42_02_0A=y`、`CONFIG_SM_DISPCC_8450=y`、`CONFIG_BACKLIGHT_CLASS_DEVICE=y`
-- **Wi-Fi 与蓝牙**：`CONFIG_ATH11K=m`、`CONFIG_ATH11K_PCI=m`、`CONFIG_PCI_PWRCTRL_PWRSEQ=m`、`CONFIG_BT=m`、`CONFIG_BT_LE=y`、`CONFIG_BT_HCIUART=m`、`CONFIG_BT_HCIUART_QCA=y`、`CONFIG_SERIAL_QCOM_GENI=y`
-- **音频（扬声器 + 听筒）**：`CONFIG_SND_SOC_AW88261=m`、`CONFIG_SND_SOC_SIMPLE_MUX=m`、`CONFIG_SND_SOC_SC8280XP=m`、`CONFIG_QCOM_Q6V5_PAS=m`、`CONFIG_QCOM_PD_MAPPER=m`
-- **摄像头（三摄）**：`CONFIG_REGULATOR_WL2866D=m`、`CONFIG_VIDEO_OV16A1Q=m`、`CONFIG_VIDEO_OV64B40=m`、`CONFIG_VIDEO_OV08D10=m`、`CONFIG_QCOM_CAMSS=m`、`CONFIG_SM_CAMCC_8450=m`、`CONFIG_DMABUF_HEAPS_SYSTEM=m`
-- **SLPI 传感器、GNSS 与闪光灯**：`CONFIG_QCOM_RMTFS_MEM=m`、`CONFIG_QCOM_FASTRPC=m`、`CONFIG_LEDS_QCOM_FLASH=m`、`CONFIG_LEDS_CLASS_FLASH=m`
-- **电池、快充与 USB Type-C**：`CONFIG_BATTERY_QCOM_BATTMGR=m`、`CONFIG_TYPEC_UCSI=m`、`CONFIG_UCSI_PMIC_GLINK=m`
-
-使用原生显示 DTB 目标编译内核与模块（`scripts/config` 或 `menuconfig` 启用上述配置后执行）：
+第一步，生成上游 ARM64 `defconfig`：
 
 ```sh
-make O=out -j"$(nproc)" Image modules qcom/sm8475-xiaomi-mondrian-native-display.dtb
+make -C "$KERNEL_SRC" O="$KERNEL_OUT" ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" defconfig
 ```
 
-## 打包为 Android boot image
-
-本机已启动的 `boot_b` 镜像使用 Android boot header v2，`vendor_boot_b` 保持独立。v2 格式将 DTB 放在 boot image 中；本项目按该设备已运行的 v2 启动链打包。格式字段见 [AOSP boot image header 文档](https://source.android.com/docs/core/architecture/bootloader/boot-image-header)，打包工具为 [AOSP mkbootimg](https://android.googlesource.com/platform/system/tools/mkbootimg/+/refs/heads/main/mkbootimg.py)。
-
-打包前准备这三个文件：
-
-- `Image`：上一步编译的 ARM64 内核。
-- `initramfs-unified-fw.cpio.gz`：gzip 压缩的 `newc` initramfs，包含静态 BusyBox、`/init`（见 `linux-mondrian-debian/boot/mondrian-debian-init`）、`/etc/k60-root.uuid` 和从本机取得的 GPU 固件。本机 `/init` 按 GPT 分区名找到 `userdata`，核对 Btrfs UUID，挂载 `@root` 后切换到 Debian 的 `/sbin/init`。
-- `mondrian-unified-fw.dtb`：为手机启动准备的最终原生显示 DTB（可使用 `linux-mondrian-debian/boot/prepare-mondrian-dtb.py` 注入 DTBO 符号表）。除板级 DTS 外，还需包含实际内存区间和保留区、`/chosen/bootargs`、initramfs 起止地址，以及当前 ABL 会应用的 B 槽 DTBO 符号。当前设备启动参数中的 `dtbo_idx` 为 34；直接把 Kbuild 生成的原始 DTB 作为最终 DTB 会漏掉这些启动配置。
-
-以下变量使用本机已运行的 UFS 镜像构建目录；如果 `Image`、initramfs 或最终 DTB 放在其他目录，请对应修改路径：
+第二步，编写并合并 Redmi K60 必需配置片段（UFS/Btrfs 启动必备项必须为 `=y`；外设驱动按 `=m` 编译便于增量更新）：
 
 ```sh
-OUT=out/linux-7.3.4-mondrian-native-display
-KERNEL="$OUT/arch/arm64/boot/Image"
-RAMDISK="$OUT/initramfs-unified-fw.cpio.gz"
-DTB="$OUT/mondrian-unified-fw.dtb"
-BOOTARGS='rdinit=/init panic=0 oops=panic console=ttyMSM0,115200n8 console=tty0 earlycon keep_bootcon loglevel=8 fbcon=font:TER16x32 clk_ignore_unused pd_ignore_unused msm.separate_gpu_kms=0'
+cat >"$WORKSPACE/out/mondrian.fragment" <<'EOF'
+# 1. 启动、存储与 initramfs（必须内建）
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_SCSI_UFSHCD=y
+CONFIG_SCSI_UFSHCD_PLATFORM=y
+CONFIG_SCSI_UFS_QCOM=y
+CONFIG_PHY_QCOM_QMP_UFS=y
+CONFIG_BTRFS_FS=y
+CONFIG_BTRFS_FS_POSIX_ACL=y
+CONFIG_NLS_CODEPAGE_437=y
+CONFIG_NLS_ISO8859_1=y
+
+# 2. 触控、原生显示（1440x3200 60/120 Hz）与 Adreno GPU
+CONFIG_SPI_QCOM_GENI=y
+CONFIG_TOUCHSCREEN_GOODIX_BERLIN_CORE=y
+CONFIG_TOUCHSCREEN_GOODIX_BERLIN_SPI=y
+CONFIG_DRM=y
+CONFIG_DRM_MSM=y
+CONFIG_DRM_MSM_DPU=y
+CONFIG_DRM_MSM_DSI=y
+CONFIG_DRM_MSM_DSI_7NM_PHY=y
+CONFIG_DRM_PANEL_XIAOMI_M11A_42_02_0A=y
+CONFIG_SM_DISPCC_8450=y
+CONFIG_QCOM_LLCC=y
+CONFIG_BACKLIGHT_CLASS_DEVICE=y
+CONFIG_DRM_SIMPLEDRM=y
+CONFIG_DRM_FBDEV_EMULATION=y
+# CONFIG_FB_SIMPLE is not set
+
+# 3. 早期 USB 串口救援与字体
+CONFIG_USB_GADGET=y
+CONFIG_USB_G_SERIAL=y
+CONFIG_FONT_TER16x32=y
+
+# 4. Wi-Fi 与蓝牙（QCA6490）
+CONFIG_ATH11K=m
+CONFIG_ATH11K_PCI=m
+CONFIG_PCI_PWRCTRL_PWRSEQ=m
+CONFIG_BT=m
+CONFIG_BT_LE=y
+CONFIG_BT_HCIUART=m
+CONFIG_BT_HCIUART_QCA=y
+CONFIG_SERIAL_QCOM_GENI=y
+
+# 5. 音频（AW88261 双扬声器 + 听筒）
+CONFIG_SND_SOC_AW88261=m
+CONFIG_SND_SOC_SIMPLE_MUX=m
+CONFIG_SND_SOC_SC8280XP=m
+CONFIG_QCOM_Q6V5_PAS=m
+CONFIG_QCOM_PD_MAPPER=m
+
+# 6. 三摄（OV16A1Q / OV64B40 / OV08D10 + WL2866D + CAMSS）
+CONFIG_REGULATOR_WL2866D=m
+CONFIG_VIDEO_OV16A1Q=m
+CONFIG_VIDEO_OV64B40=m
+CONFIG_VIDEO_OV08D10=m
+CONFIG_VIDEO_QCOM_CAMSS=m
+CONFIG_SM_CAMCC_8450=m
+CONFIG_DMABUF_HEAPS_SYSTEM=m
+
+# 7. SLPI 传感器、GNSS 与 PM8350C 闪光灯
+CONFIG_QCOM_RMTFS_MEM=m
+CONFIG_QCOM_FASTRPC=m
+CONFIG_LEDS_QCOM_FLASH=m
+CONFIG_LEDS_CLASS_FLASH=m
+
+# 8. 电池、快充与 USB Type-C
+CONFIG_BATTERY_QCOM_BATTMGR=m
+CONFIG_TYPEC_UCSI=m
+CONFIG_UCSI_PMIC_GLINK=m
+EOF
+
+# 使用内核自带脚本合并配置片段
+ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" \
+  "$KERNEL_SRC/scripts/kconfig/merge_config.sh" -O "$KERNEL_OUT" \
+  "$KERNEL_OUT/.config" "$WORKSPACE/out/mondrian.fragment"
+```
+
+第三步（可选），按需通过 `menuconfig` 交互微调：
+
+```sh
+make -C "$KERNEL_SRC" O="$KERNEL_OUT" ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" menuconfig
+```
+
+#### 3.3 编译内核、设备树与模块
+
+**`【宿主机】`**
+
+```sh
+make -C "$KERNEL_SRC" O="$KERNEL_OUT" \
+  ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" \
+  -j"$(nproc)" Image modules "$DTB_TARGET"
+
+# 记录本次构建精确版本号（用于模块路径匹配）
+export KERNELRELEASE="$(make -s -C "$KERNEL_SRC" O="$KERNEL_OUT" ARCH="$ARCH" kernelrelease)"
+echo "KERNELRELEASE=$KERNELRELEASE"
+```
+
+> 说明：若仅用于最小串口验证（不启用原生 DSI 显示），可将 `$DTB_TARGET` 改为 `qcom/sm8475-xiaomi-mondrian.dtb`；日常桌面使用 `qcom/sm8475-xiaomi-mondrian-native-display.dtb`。
+
+#### 3.4 安装模块到暂存目录
+
+**`【宿主机】`**
+
+```sh
+export MOD_STAGING="$WORKSPACE/out/modules-staging"
+rm -rf "$MOD_STAGING"
+mkdir -p "$MOD_STAGING"
+
+make -C "$KERNEL_SRC" O="$KERNEL_OUT" \
+  ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" \
+  INSTALL_MOD_PATH="$MOD_STAGING" \
+  INSTALL_MOD_STRIP=1 \
+  modules_install
+
+# 移除指向宿主机源码树的 build 符号链接，避免拷贝到手机后失效
+rm -f "$MOD_STAGING/lib/modules/$KERNELRELEASE/build" \
+      "$MOD_STAGING/lib/modules/$KERNELRELEASE/source"
+```
+
+如需构建 `linux-mondrian-debian/power/` 中的独立电源键模块 `k60-pon-s2.ko`：
+
+```sh
+make -C "$KERNEL_SRC" O="$KERNEL_OUT" \
+  ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" \
+  M="$DEBIAN_REPO/power" modules
+
+install -D -m 0644 "$DEBIAN_REPO/power/k60-pon-s2.ko" \
+  "$MOD_STAGING/lib/modules/$KERNELRELEASE/extra/k60-pon-s2.ko"
+```
+
+#### 3.5 处理 DTB（注入 ABL DTBO Symbol）
+
+高通 ABL 在引导阶段会将活动槽位 `dtbo` 中的指定 overlay（本机 `dtbo_idx=34`）叠加到 boot image 内的 DTB 上；若直接打包 Kbuild 生成的原始 DTB，ABL 会因缺少目标符号导致引导失败或覆盖异常。
+
+**`【宿主机】`**
+
+```sh
+export REF_DTB="$WORKSPACE/device-ref/stock.dtb"
+export DTBO_IMG="$WORKSPACE/device-ref/dtbo_b.img"
+export DTBO_INDEX=34
+export FINAL_DTB="$WORKSPACE/out/mondrian-final.dtb"
+
+python3 "$DEBIAN_REPO/boot/prepare-mondrian-dtb.py" \
+  --base "$KERNEL_OUT/arch/arm64/boot/dts/$DTB_TARGET" \
+  --reference "$REF_DTB" \
+  --dtbo "$DTBO_IMG" \
+  --dtbo-index "$DTBO_INDEX" \
+  --output "$FINAL_DTB"
+```
+
+#### 构建 initramfs
+
+`linux-mondrian-debian/boot/mondrian-debian-init` 负责等待 SM8475 UFS（`1d84000.ufshc`）的 `userdata` 分区，校验 `/etc/k60-root.uuid` 与 Btrfs 超级块，并挂载 `@root` 切换至 Debian `/sbin/init`。
+
+**`【宿主机】`**
+
+```sh
+export INITRAMFS_DIR="$WORKSPACE/out/initramfs-root"
+export INITRAMFS_IMG="$WORKSPACE/out/initramfs.cpio.gz"
+export ROOTFS_UUID="<替换为你的 userdata Btrfs UUID>"
+export LOCAL_FW_DIR="$WORKSPACE/device-ref/firmware"   # 本机提前提取的原厂 GPU/监管固件目录
+
+rm -rf "$INITRAMFS_DIR"
+mkdir -p "$INITRAMFS_DIR"/{bin,dev,etc,lib/firmware/qcom/mondrian,newroot,proc,run,sys}
+
+# 1. 安装 init 与静态 ARM64 BusyBox
+install -m 0755 "$DEBIAN_REPO/boot/mondrian-debian-init" "$INITRAMFS_DIR/init"
+install -m 0755 "$WORKSPACE/device-ref/busybox-arm64-static" "$INITRAMFS_DIR/bin/busybox"
+
+# 2. 写入目标根文件系统 Btrfs UUID
+printf '%s\n' "$ROOTFS_UUID" >"$INITRAMFS_DIR/etc/k60-root.uuid"
+
+# 3. 可选：内置 GPU 早期固件（消除早期加载延迟与报错，固件来自本机原厂分区）
+if [ -f "$LOCAL_FW_DIR/a730_sqe.fw" ] && [ -f "$LOCAL_FW_DIR/gmu_gen70000.bin" ]; then
+  install -m 0644 "$LOCAL_FW_DIR/a730_sqe.fw" "$INITRAMFS_DIR/lib/firmware/qcom/a730_sqe.fw"
+  install -m 0644 "$LOCAL_FW_DIR/gmu_gen70000.bin" "$INITRAMFS_DIR/lib/firmware/qcom/gmu_gen70000.bin"
+fi
+
+# 4. 打包为 gzip 压缩的 newc cpio
+(
+  cd "$INITRAMFS_DIR"
+  find . -print0 | LC_ALL=C sort -z \
+    | cpio --null --create --format=newc --owner=0:0 \
+    | gzip -9 >"$INITRAMFS_IMG"
+)
+```
+
+#### 打包 Android boot image v2
+
+**`【宿主机】`**
+
+```sh
+export BOOT_IMG="$WORKSPACE/out/mondrian-boot.img"
+export BOOTARGS='rdinit=/init panic=0 oops=panic console=ttyMSM0,115200n8 console=tty0 earlycon keep_bootcon loglevel=8 fbcon=font:TER16x32 clk_ignore_unused pd_ignore_unused msm.separate_gpu_kms=0'
 
 mkbootimg \
   --header_version 2 \
@@ -179,23 +453,1238 @@ mkbootimg \
   --ramdisk_offset 0x03000000 \
   --dtb_offset 0x03400000 \
   --tags_offset 0x03800000 \
-  --kernel "$KERNEL" \
-  --ramdisk "$RAMDISK" \
-  --dtb "$DTB" \
+  --kernel "$KERNEL_OUT/arch/arm64/boot/Image" \
+  --ramdisk "$INITRAMFS_IMG" \
+  --dtb "$FINAL_DTB" \
   --cmdline "$BOOTARGS" \
   --os_version 17.0.0 \
   --os_patch_level 2026-11 \
   --board mondrian \
-  -o "$OUT/mondrian-debian-native-unified-fw-repacked-large-console.img"
-
-file "$OUT/mondrian-debian-native-unified-fw-repacked-large-console.img"
+  -o "$BOOT_IMG"
 ```
 
-`mkbootimg` 按 `base + offset` 写入加载地址：kernel 为 `0xa2e00000`、ramdisk 为 `0xa5e00000`、DTB 为 `0xa6200000`、tags 为 `0xa6600000`。设备树中的 `linux,initrd-start` 设为 `0xa5e00000`，`linux,initrd-end` 设为该地址加 initramfs 文件大小；该范围须与镜像中的 ramdisk 对应。示例命令会生成 Android boot image，不会写入手机分区。
+#### 3.8 部署模块与刷写启动镜像
 
-本机已生成的镜像由 `file` 识别为 Android boot image，页大小为 4096 字节。该产物使用上面的 header、偏移和启动参数；Android boot image 仅承载启动所需文件，Debian rootfs 仍是 userdata 上的独立 Btrfs 文件系统。
+1. **先同步内核模块到目标系统**（确保新内核启动后即可加载模块）：
 
-## 内核源码
+**`【宿主机】`**
+
+```sh
+export TARGET_USER="debian"
+export TARGET_HOST="192.168.1.50"
+
+tar -C "$MOD_STAGING/lib/modules" -cf - "$KERNELRELEASE" \
+  | ssh "${TARGET_USER}@${TARGET_HOST}" \
+    "sudo tar -C /lib/modules -xf - && sudo depmod -a '$KERNELRELEASE'"
+```
+
+2. **将手机切入 Fastboot 模式并刷写活动槽位 `boot` 分区**：
+
+> 警告：刷写分区前请确认 `fastboot getvar current-slot` 与目标 `$BOOT_SLOT` 一致，并已保存可恢复的原槽位 `boot` 备份镜像。
+
+**`【宿主机】`**
+
+```sh
+export BOOT_SLOT="b"
+
+fastboot getvar current-slot
+fastboot flash "boot_${BOOT_SLOT}" "$BOOT_IMG"
+fastboot reboot
+```
+
+---
+
+### 4. 产物说明
+
+| 产物 | 路径 | 用途 |
+| --- | --- | --- |
+| ARM64 未压缩内核 | `$KERNEL_OUT/arch/arm64/boot/Image` | 写入 Android boot image 的内核映像 |
+| 原始主线 DTB | `$KERNEL_OUT/arch/arm64/boot/dts/$DTB_TARGET` | Kbuild 生成的板级设备树 |
+| ABL 兼容最终 DTB | `$FINAL_DTB` | 注入 DTBO symbol 后用于 `mkbootimg` |
+| 内核模块目录 | `$MOD_STAGING/lib/modules/$KERNELRELEASE/` | 部署到目标机 `/lib/modules/$KERNELRELEASE/` |
+| 启动 ramdisk | `$INITRAMFS_IMG` | 负责 UFS `userdata` 查找与 `@root` 切换 |
+| Android boot image v2 | `$BOOT_IMG` | 通过 `fastboot flash boot_${BOOT_SLOT}` 写入 |
+
+---
+
+### 5. 验证方法
+
+#### 5.1 刷写前宿主机校验
+
+**`【宿主机】`**
+
+```sh
+# 1. 检查 boot image 格式与页大小（应为 Android bootimg, page size: 4096）
+file "$BOOT_IMG"
+ls -lh "$BOOT_IMG" "$FINAL_DTB" "$INITRAMFS_IMG"
+
+# 2. 检查最终 DTB 包含关键节点（显示、摄像头、SLPI、闪光灯）
+fdtget "$FINAL_DTB" /soc@0/remoteproc@2400000 status
+fdtget "$FINAL_DTB" /k60-abl-overlay-sink status
+```
+
+#### 5.2 目标机冷启动后验证
+
+**`【目标机】`**
+
+```sh
+# 1. 确认内核版本与模块目录一致
+uname -r
+ls -ld "/lib/modules/$(uname -r)"
+
+# 2. 检查核心子系统与模块状态
+lsmod | grep -E 'ath11k|aw88261|ov16a1q|ov64b40|ov08d10|qcom_battmgr|typec_ucsi|leds_qcom_flash'
+cat /sys/class/remoteproc/remoteproc*/name /sys/class/remoteproc/remoteproc*/state
+dmesg --level=err,crit,alert,emerg | tail -n 30
+
+# 3. 只读检查 UFS A/B 槽位 GPT CRC 与当前槽位状态
+sudo python3 "$DEBIAN_REPO/boot/inspect-k60-ab-gpt.py"
+```
+
+确认冷启动各功能正常后，方可在目标机标记当前槽位启动成功（避免 ABL 连续重试后回退另一槽位）：
+
+**`【目标机】`**
+
+```sh
+# 仅在确认新镜像工作正常后执行（slot a 为 0，slot b 为 1）
+sudo qbootctl -m 1
+```
+
+---
+
+### 6. 故障排查
+
+| 现象 | 常见原因 | 处理方法 |
+| --- | --- | --- |
+| 刷写后黑屏并很快重启进 Fastboot | 直接打包了未经 `prepare-mondrian-dtb.py` 处理的原始 DTB，或 `--dtbo-index` 与本机不符 | 检查原厂内核命令行 `dtbo_idx`；用 `prepare-mondrian-dtb.py` 重新生成 `$FINAL_DTB` 并检查无报错 |
+| 卡在 `waiting for UFS userdata` 并进入救援 shell | UFS/Btrfs 被编为 `=m` 而非 `=y`，或 `/etc/k60-root.uuid` 与 `userdata` 实际 UUID 不一致 | 确认 `CONFIG_SCSI_UFS_QCOM=y`、`CONFIG_PHY_QCOM_QMP_UFS=y`、`CONFIG_BTRFS_FS=y`；在救援 shell 中用 `blkid` 核对 UUID |
+| 能进系统但 Wi-Fi/音频/相机模块全部无法加载 | `/lib/modules/$(uname -r)` 缺失或版本后缀（如 `-dirty`）不匹配，或未执行 `depmod` | 在目标机核对 `uname -r` 与 `/lib/modules/` 目录名，重新同步模块并执行 `sudo depmod -a` |
+| `dmesg` 报 `Direct firmware load for qcom/... failed` | 本机原厂固件未放入 `/lib/firmware/qcom/mondrian/`（或 initramfs 未包含早期 GPU 固件） | 按 [项目总览](#适配状态) 从本机原厂分区提取对应固件并放置到目标机本地目录 |
+| 摄像头重复开关流卡死 | 使用了未含 `camcc-sm8450` 共享时钟/GDSC 修复的旧模块 | 确认 `camcc-sm8450.ko` 与当前内核源码同步重新编译并替换 |
+| 连续多次重启后系统突然切回另一槽位 | 刷写新 `boot_b` 后未执行 `qbootctl -m 1`，B 槽 `successful=0` 重试计数耗尽 | 用 `inspect-k60-ab-gpt.py` 查看槽位标志，验证稳定后执行 `sudo qbootctl -m 1` |
+
+---
+
+## 使用 Debian 用户空间仓库
+
+Redmi K60（Debian 13 ARM64）的用户空间软件来源分为两层：
+
+1. **Debian 官方 / 镜像 APT 仓库**（`trixie`、`trixie-updates`、`trixie-backports`、`trixie-security`）：提供基础系统、GNOME 桌面、PipeWire、编译工具链与构建依赖。
+2. **项目用户空间源码模块仓库**（`https://git.ltyliu.top/liu/linux-mondrian-debian.git`）：提供面向 Redmi K60 的软件包补丁与 `.deb` 构建脚本（`libcamera`、`vkmark`、`libgtop`）、AudioReach 音频拓扑与 UCM2、相机对焦/GPU 旋转层、SLPI 传感器与自动亮度/手电筒服务、GNSS 桥接、电源/蓝牙配置和系统规则。
+
+> 说明：本项目不托管在线预编译 `.deb` APT 源；所有 `+mondrian*` 定制软件包均通过 `linux-mondrian-debian` 中的补丁与脚本在本地构建，可直接安装，也可按本节 3.4 搭为本地/离线 APT 仓库统一分发。
+
+### 环境变量与环境区分
+
+| 变量 | 说明 | 示例值 |
+| --- | --- | --- |
+| `$DEBIAN_SUITE` | Debian 发行版代号 | `trixie` |
+| `$DEBIAN_MIRROR` | Debian 主仓库镜像 URL | `https://mirrors.bfsu.edu.cn/debian`（或 `https://deb.debian.org/debian`） |
+| `$DEBIAN_SECURITY_MIRROR` | Debian 安全更新仓库 URL | `https://mirrors.bfsu.edu.cn/debian-security`（或 `https://security.debian.org/debian-security`） |
+| `$DEBIAN_COMPONENTS` | 启用的仓库组件 | `main contrib non-free non-free-firmware` |
+| `$DEBIAN_KEYRING` | Debian 官方 APT 签名密钥环 | `/usr/share/keyrings/debian-archive-keyring.gpg` |
+| `$DEBIAN_REPO` | `linux-mondrian-debian` 本地克隆目录 | `/work/k60/linux-mondrian-debian` |
+| `$LOCAL_APT_DIR` | 本地/离线 `.deb` 仓库目录 | `/srv/mondrian-apt` |
+| `$APT_CACHE_DIR` | 离线缓存包导出目录 | `/work/k60/apt-offline-cache` |
+
+操作环境标记：
+- **`【目标机】`**：在 Redmi K60 上运行的 Debian 13 ARM64 系统（原生 ARM64，直接执行 `apt`、原生编译用户空间包与服务安装）。
+- **`【宿主机】`**：x86_64/arm64 构建机（用于镜像构建、跨架构容器编译、离线缓存下载或同步文件到目标机）。
+
+---
+
+### 1. 前置条件
+
+- **目标机**：已启动 Debian 13（`trixie`）ARM64，具备网络连通性（Wi-Fi 或 USB 网络）与 `sudo` 权限，且已安装 `ca-certificates`、`debian-archive-keyring`、`git`。
+- **宿主机**（如需主机侧容器构建或准备离线仓库）：已安装 `git`、`dpkg-dev`（提供 `dpkg-scanpackages`）；若需在 x86_64 上模拟 ARM64 编译 `libgtop` 等包，还需安装 `podman` 与 `qemu-user-static`。
+
+---
+
+### 2. 操作步骤
+
+1. **配置 APT 软件源（deb822 或传统 `sources.list`）**：在目标机配置 `trixie`、`trixie-updates`、`trixie-backports` 与 `trixie-security`，绑定官方签名密钥 `$DEBIAN_KEYRING`。
+2. **更新索引并安装基线软件与构建依赖**：刷新 APT 元数据，从 `trixie-backports` 安装新版 PipeWire / libcamera 运行基线；按需启用 `deb-src` 拉取源码与构建依赖。
+3. **克隆并使用 `linux-mondrian-debian` 仓库**：根据模块说明编译定制 `.deb` 包（`libcamera`、`vkmark`、`libgtop`）以及用户空间服务/拓扑/规则。
+4. **（可选）搭建本地 APT 仓库或离线包缓存**：将自建 `+mondrian*` `.deb` 或提前下载的依赖包索引为 `file://` 本地源，支持无网安装与多机复现。
+5. **安装并校验软件包来源与版本**：使用 `apt-cache policy`、`dpkg-query` 检查安装来源、版本号与架构，并对自建 `+mondrian*` 包执行 `apt-mark hold` 防止常规升级意外回退。
+
+---
+
+### 3. 命令示例
+
+#### 3.1 配置 Debian APT 仓库（deb822 推荐格式）
+
+**`【目标机】`**
+
+```sh
+export DEBIAN_SUITE="trixie"
+export DEBIAN_MIRROR="https://mirrors.bfsu.edu.cn/debian"
+export DEBIAN_SECURITY_MIRROR="https://mirrors.bfsu.edu.cn/debian-security"
+export DEBIAN_COMPONENTS="main contrib non-free non-free-firmware"
+export DEBIAN_KEYRING="/usr/share/keyrings/debian-archive-keyring.gpg"
+
+# 1. 检查签名密钥是否存在
+ls -l "$DEBIAN_KEYRING"
+
+# 2. 写入 deb822 格式源配置（如原有 /etc/apt/sources.list，建议备份后移出避免重复定义）
+sudo tee /etc/apt/sources.list.d/debian.sources >/dev/null <<EOF
+Types: deb deb-src
+URIs: ${DEBIAN_MIRROR}/
+Suites: ${DEBIAN_SUITE} ${DEBIAN_SUITE}-updates ${DEBIAN_SUITE}-backports
+Components: ${DEBIAN_COMPONENTS}
+Signed-By: ${DEBIAN_KEYRING}
+
+Types: deb deb-src
+URIs: ${DEBIAN_SECURITY_MIRROR}/
+Suites: ${DEBIAN_SUITE}-security
+Components: ${DEBIAN_COMPONENTS}
+Signed-By: ${DEBIAN_KEYRING}
+EOF
+
+# 若无需拉取源码包（日常使用），可将上面两处 Types 改为 "Types: deb" 以加快 apt update
+```
+
+如工具环境仅支持传统单行格式，可使用等价的 `/etc/apt/sources.list`：
+
+```text
+deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://mirrors.bfsu.edu.cn/debian trixie main contrib non-free non-free-firmware
+deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://mirrors.bfsu.edu.cn/debian trixie-updates main contrib non-free non-free-firmware
+deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://mirrors.bfsu.edu.cn/debian trixie-backports main contrib non-free non-free-firmware
+deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://mirrors.bfsu.edu.cn/debian-security trixie-security main contrib non-free non-free-firmware
+```
+
+#### 3.2 `apt update`、安装系统软件与构建依赖
+
+**`【目标机】`**
+
+```sh
+# 1. 更新索引
+sudo apt-get update
+
+# 2. 安装 Qualcomm 服务与硬件辅助工具
+#    注意：安装 hexagonrpcd / qbootctl 时务必加 --no-install-recommends，
+#    避免拉入 droid-juicer 等面向其他机型的固件提取包。
+sudo apt-get install -y --no-install-recommends \
+  qrtr-tools rmtfs tqftpserv hexagonrpcd qbootctl \
+  gpsd gpsd-clients geoclue-2.0 python3-dbus python3-gi
+
+# 3. 从 trixie-backports 安装 PipeWire 1.6.9+ 与 libcamera 0.7.1 基线（相机 GPU SoftISP 所需）
+sudo apt-get install -y -t "${DEBIAN_SUITE}-backports" \
+  pipewire pipewire-audio pipewire-pulse wireplumber \
+  libspa-0.2-libcamera gstreamer1.0-libcamera libcamera-tools libcamera-v4l2
+
+# 4. 安装常见构建依赖（以 libcamera / vkmark / libgtop 为例）
+sudo apt-get install -y --no-install-recommends \
+  git build-essential devscripts dpkg-dev meson ninja-build pkgconf python3
+
+# 若已启用 deb-src，可直接按 Debian 源码包自动拉齐全部构建依赖：
+sudo apt-get build-dep -y -t "${DEBIAN_SUITE}-backports" libcamera
+sudo apt-get build-dep -y vkmark
+```
+
+#### 3.3 使用 `linux-mondrian-debian` 仓库构建与安装定制用户空间模块
+
+**`【目标机】`**（原生 ARM64 推荐；其中 `libgtop` 亦支持在 **`【宿主机】`** 通过 Podman ARM64 容器构建）
+
+```sh
+export DEBIAN_REPO="$HOME/linux-mondrian-debian"
+git clone https://git.ltyliu.top/liu/linux-mondrian-debian.git "$DEBIAN_REPO"
+cd "$DEBIAN_REPO"
+```
+
+1. **构建并安装 `libcamera` 补丁包（AWB 抑闪 + OV16A1Q/OV64B40 + SoftISP CDAF 自动对焦）**（详见 `camera/libcamera/README.md`）：
+
+```sh
+mkdir -p "$HOME/build-libcamera" && cd "$HOME/build-libcamera"
+
+# 下载 trixie-backports 基线源码与基础 .deb
+apt-get source -d -t "${DEBIAN_SUITE}-backports" libcamera
+apt-get download -t "${DEBIAN_SUITE}-backports" libcamera0.7 libcamera-ipa
+
+mkdir -p src debs
+tar -xf libcamera_*.orig.tar.* -C src --strip-components=1
+cd src
+for p in "$DEBIAN_REPO"/camera/libcamera/000*.patch; do
+  patch -p1 <"$p"
+done
+
+sh "$DEBIAN_REPO/camera/libcamera/build-phone.sh"
+python3 "$DEBIAN_REPO/camera/libcamera/repack.py" \
+  --base-lib ../libcamera0.7_*_arm64.deb \
+  --base-ipa ../libcamera-ipa_*_arm64.deb \
+  --stage ./stage \
+  --tuning "$DEBIAN_REPO/camera/ov16a1q.yaml" \
+  --tuning "$DEBIAN_REPO/camera/ov64b40.yaml" \
+  --out-dir ../debs
+
+sudo apt-get install -y ../debs/libcamera0.7_*+mondrian*_arm64.deb ../debs/libcamera-ipa_*+mondrian*_arm64.deb
+```
+
+2. **编译安装 GNOME 相机点击对焦与四方向零拷贝 GPU 旋转层 + WirePlumber 命名**：
+
+```sh
+gcc -O2 -Wall -Wextra -shared -fPIC \
+  -o /tmp/libmondrian-snapshot-af.so \
+  "$DEBIAN_REPO/camera/mondrian-snapshot-af.c" -ldl -lm
+sudo install -D -m 0755 /tmp/libmondrian-snapshot-af.so \
+  /usr/local/lib/mondrian/libmondrian-snapshot-af.so
+rm -f /tmp/libmondrian-snapshot-af.so
+
+sudo tee /usr/local/bin/snapshot >/dev/null <<'EOF'
+#!/bin/sh
+export LD_PRELOAD=/usr/local/lib/mondrian/libmondrian-snapshot-af.so
+exec /usr/bin/snapshot "$@"
+EOF
+sudo chmod 0755 /usr/local/bin/snapshot
+
+sudo install -D -m 0644 \
+  "$DEBIAN_REPO/system/wireplumber/wireplumber.conf.d/92-mondrian-camera-names.conf" \
+  /etc/wireplumber/wireplumber.conf.d/92-mondrian-camera-names.conf
+```
+
+3. **构建 `libgtop`（GNOME「关于」显示 ARM 核心名称）**：
+
+- **`【目标机】`** 直接构建：
+
+```sh
+cd "$DEBIAN_REPO"
+./libgtop/build-debs.sh
+sudo apt-get install -y out/cpu-info/libgtop-2.0-11_*+mondrian*_arm64.deb
+```
+
+- **`【宿主机】`** 使用 Podman + QEMU ARM64 跨架构构建（产物同样落在 `out/cpu-info/`）：
+
+```sh
+cd "$DEBIAN_REPO"
+podman build --platform linux/arm64 -t localhost/mondrian-libgtop-builder \
+  -f libgtop/Containerfile libgtop
+podman run --rm --platform linux/arm64 --security-opt label=disable \
+  -v "$PWD:/work:rw" localhost/mondrian-libgtop-builder
+```
+
+4. **构建并安装 `vkmark` 缩放对齐补丁包**（详见 `vkmark/README.md`，需在目标机完整构建主程序与插件）：
+
+```sh
+mkdir -p "$HOME/build-vkmark" && cd "$HOME/build-vkmark"
+apt-get source -d vkmark
+apt-get download vkmark
+mkdir -p src debs
+tar -xf vkmark_*.orig.tar.* -C src --strip-components=1
+cd src
+patch -p1 <"$DEBIAN_REPO/vkmark/0001-wayland-align-buffer-to-output-scale.patch"
+sh "$DEBIAN_REPO/vkmark/build-phone.sh"
+python3 "$DEBIAN_REPO/vkmark/repack.py" \
+  ../vkmark_*_arm64.deb \
+  ./stage \
+  ../debs/vkmark_2025.01-1+mondrian2_arm64.deb
+sudo apt-get install -y ../debs/vkmark_*+mondrian*_arm64.deb
+```
+
+5. **安装音频拓扑/UCM2、传感器/自动亮度/手电筒、GNSS 与系统规则**：
+
+各子模块均附带完整安装清单，详见仓库内对应说明：
+- 音频：`audio/README.md`（编译 `XIAOMI-MONDRIAN-tplg.bin` 并安装 `audio/ucm2/`）
+- 传感器、自动亮度与手电筒：`sensors/README.md`
+- GNSS 定位：`gps/README.md`
+- 电源、蓝牙地址与早期串口：`README.md`（`power/` 与 `system/` 章节）
+
+#### 3.4 本地 APT 仓库与离线包缓存使用方法
+
+如需把自建的 `+mondrian*` `.deb` 包统一纳入 APT 管理，或在无外网环境下批量复现安装，可建立本地 `file://` APT 仓库。
+
+1. **在宿主机或目标机生成本地仓库索引**：
+
+**`【宿主机 / 目标机】`**
+
+```sh
+export LOCAL_APT_DIR="/srv/mondrian-apt"
+sudo mkdir -p "$LOCAL_APT_DIR/pool"
+
+# 汇集自建 .deb（示例：libcamera、libgtop、vkmark）
+sudo cp ./*+mondrian*_arm64.deb "$LOCAL_APT_DIR/pool/"
+
+# 生成 Packages.gz 索引（需要 dpkg-dev）
+(
+  cd "$LOCAL_APT_DIR"
+  sudo sh -c 'dpkg-scanpackages --multiversion pool /dev/null | gzip -9c > Packages.gz'
+)
+```
+
+2. **将本地仓库挂载到目标机 APT（deb822 格式）**：
+
+**`【目标机】`**
+
+```sh
+sudo tee /etc/apt/sources.list.d/mondrian-local.sources >/dev/null <<EOF
+Types: deb
+URIs: file://${LOCAL_APT_DIR}
+Suites: ./
+Trusted: yes
+EOF
+
+sudo apt-get update
+sudo apt-get install -y libcamera0.7 libcamera-ipa libgtop-2.0-11 vkmark
+```
+
+> 说明：`Trusted: yes` 仅适用于本机受控的 `file://` 本地目录；若通过 HTTP 在局域网共享，应使用 `gpg --armor --export` 导出签名公钥并通过 `Signed-By:` 校验 `InRelease`。
+
+3. **导出与复用离线 APT 缓存**：
+
+**`【目标机 - 有网阶段导出缓存】`**
+
+```sh
+export APT_CACHE_DIR="$HOME/apt-offline-cache"
+mkdir -p "$APT_CACHE_DIR"
+
+# 仅下载不安装（依赖包落在 /var/cache/apt/archives/）
+sudo apt-get install -y --download-only --no-install-recommends \
+  qrtr-tools rmtfs tqftpserv hexagonrpcd qbootctl gpsd gpsd-clients geoclue-2.0
+cp /var/cache/apt/archives/*.deb "$APT_CACHE_DIR/"
+```
+
+**`【目标机 - 离线阶段安装】`**
+
+```sh
+# 方式 A：直接导入缓存目录并离线安装
+sudo cp "$APT_CACHE_DIR"/*.deb /var/cache/apt/archives/
+sudo apt-get install -y --no-download --no-install-recommends \
+  qrtr-tools rmtfs tqftpserv hexagonrpcd qbootctl gpsd gpsd-clients geoclue-2.0
+
+# 方式 B：将 $APT_CACHE_DIR 按上面的 dpkg-scanpackages 流程生成本地 file:// 仓库后安装
+```
+
+---
+
+### 4. 产物说明
+
+| 产物 | 生成位置 | 对应版本 / 目标路径 |
+| --- | --- | --- |
+| Debian APT 源配置 | `/etc/apt/sources.list.d/debian.sources` | 目标机系统级 APT 配置 |
+| 本地 `.deb` 仓库索引 | `$LOCAL_APT_DIR/Packages.gz` | 供 `mondrian-local.sources` 检索 |
+| `libcamera` 定制包 | `debs/libcamera0.7_*+mondrian*_arm64.deb`、`libcamera-ipa_*+mondrian*_arm64.deb` | `0.7.1-1~bpo13+1+mondrian3` |
+| `libgtop` 定制包 | `out/cpu-info/libgtop-2.0-11_*+mondrian*_arm64.deb` | `2.41.3-1+mondrian1` |
+| `vkmark` 定制包 | `debs/vkmark_*+mondrian*_arm64.deb` | `2025.01-1+mondrian2` |
+| 相机对焦/旋转预加载库 | `/usr/local/lib/mondrian/libmondrian-snapshot-af.so` | 由 `/usr/local/bin/snapshot` 加载 |
+| AudioReach 拓扑 | `audio/out/XIAOMI-MONDRIAN-tplg.bin` | `/lib/firmware/qcom/sm8450/XIAOMI-MONDRIAN-tplg.bin` |
+
+---
+
+### 5. 验证方法
+
+**`【目标机】`**
+
+```sh
+# 1. 校验包版本与 APT 来源优先级（确认来自 trixie-backports 或本地仓库）
+apt-cache policy pipewire libcamera0.7 libcamera-ipa libgtop-2.0-11 vkmark
+
+# 2. 列出当前已安装的 +mondrian 定制软件包及架构
+dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\t${Status}\n' \
+  libcamera0.7 libcamera-ipa libgtop-2.0-11 vkmark
+
+# 3. 校验已安装包文件完整性（无输出表示全部校验通过）
+dpkg --verify libcamera0.7 libcamera-ipa libgtop-2.0-11
+
+# 4. 锁定自建定制包，防止 apt upgrade 覆盖回官方未修补版本
+sudo apt-mark hold libcamera0.7 libcamera-ipa libgtop-2.0-11 vkmark
+apt-mark showhold
+```
+
+---
+
+### 6. 故障排查
+
+| 现象 | 常见原因 | 处理方法 |
+| --- | --- | --- |
+| `apt update` 报 `NO_PUBKEY` 或 `The repository is not signed` | `Signed-By` 路径拼写错误或缺失 `debian-archive-keyring` | 确认 `/usr/share/keyrings/debian-archive-keyring.gpg` 存在；离线环境下先安装 `debian-archive-keyring` `.deb` |
+| 安装 `hexagonrpcd` 时卡在 `postinst` 且 CPU 占满 | 未加 `--no-install-recommends`，APT 顺带拉入了 `droid-juicer` | 终止并卸载 `sudo apt-get purge -y droid-juicer qcom-phone-utils`，重新使用 `--no-install-recommends` 安装 `hexagonrpcd` 和 `qbootctl` |
+| `apt-get source` 提示 `You must put some 'deb-src' URIs` | `debian.sources` 中 `Types:` 仅包含 `deb` | 改为 `Types: deb deb-src` 后重新执行 `sudo apt-get update` |
+| `libcamera` 安装后报 IPA 签名校验失败 | 直接拷贝了未签名的 `ipa_soft_simple.so` 或与 `libcamera0.7` 版本不一致 | 务必通过 `build-phone.sh`（内置 `ipa-sign-install.sh` 与 `ipa_verify`）生成，并成对安装 `libcamera0.7` 与 `libcamera-ipa` |
+| `apt upgrade` 后点击对焦或 CPU 名称失效 | 上游安全/backports 更新覆盖了 `+mondrian*` 包 | 执行 `apt-cache policy` 确认版本，重装本地 `+mondrian*` 包并用 `sudo apt-mark hold` 锁定 |
+| 在宿主机（x86_64）误运行 `build-phone.sh` 报架构或库不兼容 | 未区分宿主机与目标机环境 | `libcamera/build-phone.sh` 和 `vkmark/build-phone.sh` 须在 ARM64 目标机（或 ARM64 容器/chroot）中运行 |
+
+---
+
+## 构建 Debian 系统
+
+### 环境变量约定
+
+| 变量 | 说明 | 示例值 |
+| --- | --- | --- |
+| `$WORKSPACE` | 本地工作根目录 | `/work/k60` |
+| `$ROOTFS_DIR` | 解包/构建中的 ARM64 根文件系统目录 | `$WORKSPACE/out/debian-trixie-arm64/rootfs` |
+| `$ROOTFS_TAR` | 保留权限与 xattr 的 rootfs 归档文件 | `$WORKSPACE/out/debian-trixie-arm64/rootfs.tar.zst` |
+| `$RAW_IMG` | 临时原始 Btrfs 镜像文件 | `$WORKSPACE/out/debian-trixie-arm64/mondrian-btrfs.raw.img` |
+| `$SPARSE_IMG` | Fastboot 可刷写的 Android sparse Btrfs 镜像 | `$WORKSPACE/out/debian-trixie-arm64/mondrian-debian-gnome-btrfs.img` |
+| `$IMG_SIZE` | Btrfs 初始逻辑大小（首启自动扩至 `userdata` 全容量） | `16G` |
+| `$DEBIAN_SUITE` | Debian 发行版代号 | `trixie` |
+| `$DEBIAN_MIRROR` | Debian 主仓库镜像 URL | `https://mirrors.bfsu.edu.cn/debian` |
+| `$DEBIAN_SECURITY_MIRROR` | Debian 安全更新仓库 URL | `https://mirrors.bfsu.edu.cn/debian-security` |
+| `$TARGET_USER` | 预置的普通管理员账户名 | `debian` |
+| `$ROOTFS_UUID` | 打包后生成的 Btrfs UUID（用于写入 initramfs `/etc/k60-root.uuid`） | 由 `blkid` 自动获取 |
+| `$BOOT_IMG` | Android boot image v2 启动镜像（见 [编译与部署内核](#编译内核)） | `$WORKSPACE/out/mondrian-boot.img` |
+| `$BOOT_SLOT` | 手机当前活动槽位 | `b` |
+
+---
+
+### 1. 前置条件
+
+#### 1.1 宿主机依赖
+
+**`【宿主机 - Debian / Ubuntu】`**
+
+```sh
+sudo apt-get update
+sudo apt-get install -y \
+  mmdebstrap debootstrap qemu-user-static binfmt-support \
+  btrfs-progs util-linux tar zstd openssl \
+  android-sdk-libsparse-utils fastboot
+```
+
+**`【宿主机 - Fedora】`**（通过容器运行 `mmdebstrap`，宿主机负责 Btrfs 打包与 Fastboot）：
+
+```sh
+sudo dnf install -y \
+  podman qemu-user-static-aarch64 btrfs-progs util-linux tar zstd openssl \
+  android-tools
+```
+
+#### 1.2 设备存储与分区前提
+
+- 本方案为**单 Linux 系统**，将手机 `userdata` 分区格式化为 Btrfs（默认子卷 `@root`，独立 `/home` 子卷 `@home`），首次启动自动扩容至约 462 GiB。
+- **保留分区**：不修改 GPT 分区表，完整保留 A/B 启动链、恢复分区、`super`、`persist` 与各类硬件固件分区（`modem_*`、`bluetooth_*`、`dsp_*`、`dtbo_*` 等）。
+- **刷写前必做**：备份当前 `boot_b`、`dtbo_b`、`vendor_boot_b`、`persist` 及 UFS 六个 LUN 的 GPT；刷写 `userdata` 会清除原 Android 用户数据。
+
+---
+
+### 2. 操作步骤
+
+1. **检查 ARM64 `binfmt_misc` 支持**：确认 x86_64 宿主机能够通过 `qemu-aarch64-static` 透明运行 ARM64 二进制（ARM64 宿主机可跳过）。
+2. **引导基础 Debian 13 ARM64 rootfs**：使用 `mmdebstrap`（推荐，单步完成）或 `debootstrap`（两阶段）在 `$ROOTFS_DIR` 创建最小系统。
+3. **在 chroot 中完成桌面与系统配置**：安装 `task-gnome-desktop`、`openssh-server`、`network-manager`、`btrfs-progs`、`sudo` 等软件包；移除 Debian 通用内核包（内核由独立 `boot` 镜像提供）；配置本地化、账户与 SSH 主机密钥自生成、USB 调试网络、默认 `graphical.target` 与清理 `machine-id`。
+4. **归档根文件系统**：保留 `--numeric-owner --acls --xattrs` 打包为 `$ROOTFS_TAR`，便于重复生成镜像。
+5. **制作 Btrfs 镜像并转换 Android sparse 格式**：
+   - 创建 `$IMG_SIZE` 原始镜像并格式化为 Btrfs（卷标 `K60ROOT`）。
+   - 创建 `@root` 与 `@home` 子卷，解包 rootfs 到 `@root` 并将 `/home` 内容移至 `@home`。
+   - 读取 `$ROOTFS_UUID`，写入 `/etc/fstab` 与首启自动扩容服务 `k60-btrfs-grow.service`，并将 `@root` 设为默认子卷。
+   - 用 `img2simg` 转为 4096 字节块对齐的 Android sparse 镜像 `$SPARSE_IMG`。
+6. **配合内核、initramfs 与本地固件刷写启动**：
+   - 将本步骤得到的 `$ROOTFS_UUID` 写入 initramfs `/etc/k60-root.uuid` 并重新打包 `$BOOT_IMG`（详见 [编译与部署内核](#构建-initramfs) 与 [将 Debian 用户空间内置到 Debian 系统/镜像中](#将-debian-用户空间内置到-debian-系统镜像中)）。
+   - 通过 `fastboot flash userdata "$SPARSE_IMG"` 与 `fastboot flash "boot_${BOOT_SLOT}" "$BOOT_IMG"` 写入设备。
+7. **首次冷启动与验证**：确认 GDM 登录界面、Btrfs `@root`/`@home` 挂载、容量扩容及 SSH 登录正常。
+
+---
+
+### 3. 命令示例
+
+#### 3.1 初始化目录与检查 QEMU ARM64 `binfmt_misc`
+
+**`【宿主机】`**
+
+```sh
+export WORKSPACE="${WORKSPACE:-$HOME/k60-port}"
+export ROOTFS_DIR="$WORKSPACE/out/debian-trixie-arm64/rootfs"
+export ROOTFS_TAR="$WORKSPACE/out/debian-trixie-arm64/rootfs.tar.zst"
+export RAW_IMG="$WORKSPACE/out/debian-trixie-arm64/mondrian-btrfs.raw.img"
+export SPARSE_IMG="$WORKSPACE/out/debian-trixie-arm64/mondrian-debian-gnome-btrfs.img"
+export IMG_SIZE="16G"
+export DEBIAN_SUITE="trixie"
+export DEBIAN_MIRROR="https://mirrors.bfsu.edu.cn/debian"
+export DEBIAN_SECURITY_MIRROR="https://mirrors.bfsu.edu.cn/debian-security"
+export TARGET_USER="debian"
+
+mkdir -p "$(dirname "$ROOTFS_DIR")"
+
+# 检查 qemu-aarch64 已注册（若在 x86_64 宿主机运行）
+ls -l /proc/sys/fs/binfmt_misc/qemu-aarch64*
+```
+
+#### 3.2 引导最小根文件系统（方式 A：`mmdebstrap` 推荐 / 方式 B：`debootstrap`）
+
+**方式 A：`mmdebstrap`（单步完成，项目默认方案）** **`【宿主机】`**
+
+```sh
+sudo mmdebstrap \
+  --mode=root \
+  --architectures=arm64 \
+  --variant=minbase \
+  --components=main,contrib,non-free-firmware \
+  --include=systemd-sysv,locales,ca-certificates,debian-archive-keyring \
+  --aptopt='APT::Install-Recommends "true";' \
+  --aptopt='APT::Install-Suggests "false";' \
+  "$DEBIAN_SUITE" "$ROOTFS_DIR" "$DEBIAN_MIRROR"
+```
+
+> 若宿主机为 Fedora 等非 Debian 发行版，可先启动 `docker.io/library/debian:trixie-slim` 特权容器并在容器内安装 `mmdebstrap`、`qemu-user-static`、`zstd` 后执行上述命令。
+
+**方式 B：`debootstrap`（两阶段通用方案）** **`【宿主机】`**
+
+```sh
+sudo debootstrap \
+  --arch=arm64 \
+  --foreign \
+  --variant=minbase \
+  --components=main,contrib,non-free-firmware \
+  --include=systemd-sysv,locales,ca-certificates,debian-archive-keyring \
+  "$DEBIAN_SUITE" "$ROOTFS_DIR" "$DEBIAN_MIRROR"
+
+sudo cp "$(command -v qemu-aarch64-static)" "$ROOTFS_DIR/usr/bin/"
+sudo chroot "$ROOTFS_DIR" /debootstrap/debootstrap --second-stage
+```
+
+#### 3.3 挂载虚拟文件系统并在 chroot 中安装桌面与基础服务
+
+**`【宿主机】`**
+
+```sh
+sudo mount -t proc proc "$ROOTFS_DIR/proc"
+sudo mount --rbind /sys "$ROOTFS_DIR/sys"
+sudo mount --make-rslave "$ROOTFS_DIR/sys"
+sudo mount --rbind /dev "$ROOTFS_DIR/dev"
+sudo mount --make-rslave "$ROOTFS_DIR/dev"
+sudo mount --bind /run "$ROOTFS_DIR/run"
+```
+
+**`【宿主机 → chroot】`**
+
+```sh
+# 1. 写入 deb822 软件源配置
+sudo tee "$ROOTFS_DIR/etc/apt/sources.list.d/debian.sources" >/dev/null <<EOF
+Types: deb
+URIs: ${DEBIAN_MIRROR}/
+Suites: ${DEBIAN_SUITE} ${DEBIAN_SUITE}-updates ${DEBIAN_SUITE}-backports
+Components: main contrib non-free non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+Types: deb
+URIs: ${DEBIAN_SECURITY_MIRROR}/
+Suites: ${DEBIAN_SUITE}-security
+Components: main contrib non-free non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+EOF
+sudo rm -f "$ROOTFS_DIR/etc/apt/sources.list"
+
+# 2. 安装 GNOME 桌面与核心系统软件
+sudo chroot "$ROOTFS_DIR" apt-get update
+sudo DEBIAN_FRONTEND=noninteractive chroot "$ROOTFS_DIR" apt-get install -y \
+  task-gnome-desktop gnome-initial-setup openssh-server network-manager \
+  sudo btrfs-progs locales usbutils iproute2 less vim-tiny
+
+# 3. 卸载 Debian 通用内核包（避免与自编主线内核冲突）
+sudo chroot "$ROOTFS_DIR" sh -c \
+  'pkgs=$(dpkg-query -W -f="${binary:Package}\n" | grep -E "^linux-image-(arm64|[0-9])" || true); [ -n "$pkgs" ] && apt-get purge -y $pkgs || true'
+
+# 4. 创建普通管理员账户并设置加密密码（交互输入，避免明文留在历史中）
+printf '输入目标系统 %s / root 密码: ' "$TARGET_USER" >&2
+IFS= read -r -s K60_PW; printf '\n' >&2
+PW_HASH=$(printf '%s\n' "$K60_PW" | openssl passwd -6 -stdin)
+unset K60_PW
+
+sudo chroot "$ROOTFS_DIR" useradd --create-home --shell /bin/bash --groups sudo,video "$TARGET_USER"
+printf 'root:%s\n%s:%s\n' "$PW_HASH" "$TARGET_USER" "$PW_HASH" \
+  | sudo chroot "$ROOTFS_DIR" chpasswd --encrypted
+unset PW_HASH
+
+# 5. 主机名、区域设置与 SSH（关闭 root 直登、首次启动自动生成主机密钥）
+echo "redmi-k60" | sudo tee "$ROOTFS_DIR/etc/hostname" >/dev/null
+printf 'en_US.UTF-8 UTF-8\nzh_CN.UTF-8 UTF-8\n' | sudo tee "$ROOTFS_DIR/etc/locale.gen" >/dev/null
+sudo chroot "$ROOTFS_DIR" locale-gen
+echo 'LANG=zh_CN.UTF-8' | sudo tee "$ROOTFS_DIR/etc/default/locale" >/dev/null
+
+sudo mkdir -p "$ROOTFS_DIR/etc/ssh/sshd_config.d" "$ROOTFS_DIR/etc/systemd/system/ssh.service.d"
+sudo tee "$ROOTFS_DIR/etc/ssh/sshd_config.d/10-k60.conf" >/dev/null <<'EOF'
+PermitRootLogin no
+PasswordAuthentication yes
+PubkeyAuthentication yes
+EOF
+sudo tee "$ROOTFS_DIR/etc/systemd/system/ssh.service.d/10-host-keys.conf" >/dev/null <<'EOF'
+[Service]
+ExecStartPre=
+ExecStartPre=/usr/bin/ssh-keygen -A
+ExecStartPre=/usr/sbin/sshd -t
+EOF
+sudo rm -f "$ROOTFS_DIR"/etc/ssh/ssh_host_*
+
+# 6. 预置 USB 调试网络（可选）与启用服务
+sudo mkdir -p "$ROOTFS_DIR/etc/NetworkManager/system-connections"
+sudo tee "$ROOTFS_DIR/etc/NetworkManager/system-connections/k60-usb.nmconnection" >/dev/null <<'EOF'
+[connection]
+id=K60 USB network
+type=ethernet
+interface-name=usb0
+autoconnect=true
+
+[ethernet]
+
+[ipv4]
+method=manual
+address1=192.168.42.2/24
+never-default=true
+
+[ipv6]
+method=disabled
+EOF
+sudo chmod 0600 "$ROOTFS_DIR/etc/NetworkManager/system-connections/k60-usb.nmconnection"
+
+sudo ln -sfn /lib/systemd/system/graphical.target "$ROOTFS_DIR/etc/systemd/system/default.target"
+sudo chroot "$ROOTFS_DIR" systemctl enable \
+  gdm3.service NetworkManager.service ssh.service serial-getty@ttyGS0.service
+
+# 7. 清理临时文件与 machine-id（首启由 systemd 生成唯一 ID）
+sudo truncate -s 0 "$ROOTFS_DIR/etc/machine-id"
+sudo rm -f "$ROOTFS_DIR/var/lib/dbus/machine-id" "$ROOTFS_DIR/var/lib/systemd/random-seed"
+sudo ln -s /etc/machine-id "$ROOTFS_DIR/var/lib/dbus/machine-id"
+sudo rm -rf "$ROOTFS_DIR/var/cache/apt/archives"/*.deb "$ROOTFS_DIR/tmp"/* "$ROOTFS_DIR/var/tmp"/*
+```
+
+> 如需在打包镜像前把内核模块、`linux-mondrian-debian` 服务和本机固件一并内置到 `$ROOTFS_DIR`，请此时转至 [将 Debian 用户空间内置到 Debian 系统/镜像中](#将-debian-用户空间内置到-debian-系统镜像中)，完成后再继续 3.4 节归档与打包。
+
+#### 3.4 卸载虚拟文件系统并归档 rootfs
+
+**`【宿主机】`**
+
+```sh
+sudo umount "$ROOTFS_DIR/run"
+sudo umount -R "$ROOTFS_DIR/dev"
+sudo umount -R "$ROOTFS_DIR/sys"
+sudo umount "$ROOTFS_DIR/proc"
+
+sudo tar --numeric-owner --acls --xattrs --xattrs-include='*' --sparse \
+  --sort=name -cf - -C "$ROOTFS_DIR" . \
+  | zstd -T0 -15 -o "$ROOTFS_TAR"
+```
+
+#### 3.5 制作 Btrfs `@root`/`@home` 镜像并转换为 Android sparse 格式
+
+**`【宿主机】`**
+
+```sh
+export BTRFS_MNT="$(mktemp -d /tmp/k60-btrfs-mnt.XXXXXX)"
+
+truncate -s "$IMG_SIZE" "$RAW_IMG"
+mkfs.btrfs --force --label K60ROOT "$RAW_IMG"
+sudo mount -o loop,noatime "$RAW_IMG" "$BTRFS_MNT"
+
+# 1. 创建 @root 和 @home 子卷并解包 rootfs
+sudo btrfs subvolume create "$BTRFS_MNT/@root"
+sudo btrfs subvolume create "$BTRFS_MNT/@home"
+
+sudo tar --extract --file="$ROOTFS_TAR" --use-compress-program=zstd \
+  --directory="$BTRFS_MNT/@root" \
+  --numeric-owner --same-owner --same-permissions --acls --xattrs --xattrs-include='*'
+
+# 2. 将 /home 迁移至独立 @home 子卷
+sudo cp -a --reflink=auto "$BTRFS_MNT/@root/home/." "$BTRFS_MNT/@home/"
+sudo find "$BTRFS_MNT/@root/home" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+sudo chmod 0755 "$BTRFS_MNT/@root/home"
+
+# 3. 写入 /etc/fstab 与首启自动扩容服务 k60-btrfs-grow.service
+export ROOTFS_UUID="$(blkid -p -s UUID -o value "$RAW_IMG")"
+echo "ROOTFS_UUID=$ROOTFS_UUID"
+
+sudo tee "$BTRFS_MNT/@root/etc/fstab" >/dev/null <<EOF
+UUID=${ROOTFS_UUID} /home btrfs noatime,compress=zstd:3,subvol=@home 0 2
+EOF
+
+sudo tee "$BTRFS_MNT/@root/etc/systemd/system/k60-btrfs-grow.service" >/dev/null <<'EOF'
+[Unit]
+Description=Expand K60 Btrfs userdata filesystem
+After=local-fs.target
+ConditionPathIsMountPoint=/
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/btrfs filesystem resize max /
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo mkdir -p "$BTRFS_MNT/@root/etc/systemd/system/multi-user.target.wants"
+sudo ln -sfn /etc/systemd/system/k60-btrfs-grow.service \
+  "$BTRFS_MNT/@root/etc/systemd/system/multi-user.target.wants/k60-btrfs-grow.service"
+
+# 4. 将 @root 设为 Btrfs 默认子卷
+ROOT_SUBVOL_ID=$(sudo btrfs subvolume show "$BTRFS_MNT/@root" \
+  | awk -F: '/Subvolume ID/ { gsub(/^[[:space:]]+/, "", $2); print $2; exit }')
+sudo btrfs subvolume set-default "$ROOT_SUBVOL_ID" "$BTRFS_MNT"
+
+sync
+sudo umount "$BTRFS_MNT"
+rmdir "$BTRFS_MNT"
+
+# 5. 转换为 4096 字节块对齐的 Android sparse 镜像
+img2simg "$RAW_IMG" "$SPARSE_IMG" 4096
+rm -f "$RAW_IMG"
+```
+
+#### 3.6 引导加载程序、内核/initramfs 关联与写入手机
+
+Redmi K60 使用高通 ABL（Android Bootloader）作为引导加载程序，不替换 bootloader，而是直接通过标准 Android boot image v2 启动主线 Linux：
+
+1. 将 3.5 节打印的 `$ROOTFS_UUID` 写入 initramfs 的 `/etc/k60-root.uuid`，按 [编译与部署内核](#构建-initramfs) 重新生成 `$INITRAMFS_IMG` 与 `$BOOT_IMG`。
+2. 手机进入 Fastboot 后刷写 `userdata` 与活动槽位 `boot`：
+
+> 警告：`fastboot flash userdata` 会覆盖 `userdata` 分区全部原数据，请确认已做好备份。
+
+**`【宿主机】`**
+
+```sh
+export BOOT_SLOT="b"
+
+fastboot getvar unlocked
+fastboot getvar current-slot
+fastboot flash userdata "$SPARSE_IMG"
+fastboot flash "boot_${BOOT_SLOT}" "$BOOT_IMG"
+fastboot reboot
+```
+
+---
+
+### 4. 产物说明
+
+构建完成后典型目录结构如下：
+
+```text
+$WORKSPACE/out/debian-trixie-arm64/
+├── rootfs/                                 # 解包态 Debian 13 ARM64 根文件系统
+│   ├── etc/
+│   │   ├── apt/sources.list.d/debian.sources
+│   │   ├── fstab                           # 打包镜像时写入 @home UUID 挂载项
+│   │   ├── hostname                        # redmi-k60
+│   │   ├── ssh/sshd_config.d/10-k60.conf
+│   │   └── systemd/system/k60-btrfs-grow.service
+│   ├── lib/modules/<KERNELRELEASE>/        # 内置或部署后的主线内核模块
+│   └── lib/firmware/qcom/mondrian/         # 本机原厂固件（仅本地放置，不入仓库）
+├── rootfs.tar.zst                          # 保留 ACL/xattr 的根文件系统压缩归档
+└── mondrian-debian-gnome-btrfs.img         # Fastboot 可刷写 Android sparse Btrfs 镜像
+```
+
+---
+
+### 5. 验证方法
+
+#### 5.1 刷写前宿主机检查
+
+**`【宿主机】`**
+
+```sh
+# 确认镜像格式为 Android sparse image
+file "$SPARSE_IMG"
+ls -lh "$SPARSE_IMG" "$ROOTFS_TAR"
+
+# 确认 initramfs 中的 UUID 与镜像一致
+zcat "$INITRAMFS_IMG" | cpio -i --to-stdout etc/k60-root.uuid 2>/dev/null
+echo "Expected: $ROOTFS_UUID"
+```
+
+#### 5.2 首次冷启动后目标机验证
+
+通过 USB 串口（`ttyGS0`）或 SSH 登录目标机：
+
+**`【目标机】`**
+
+```sh
+# 1. 验证 Btrfs 挂载与子卷结构
+findmnt -t btrfs -o TARGET,SOURCE,FSTYPE,OPTIONS
+sudo btrfs subvolume list /
+
+# 2. 验证首启扩容服务已成功将容量扩展至 userdata 实际大小（约 462 GiB）
+systemctl status k60-btrfs-grow.service --no-pager
+df -h / /home
+
+# 3. 验证核心服务（GDM、网络、SSH）与系统版本
+cat /etc/debian_version
+uname -a
+systemctl is-active gdm3 NetworkManager ssh
+```
+
+---
+
+### 6. 故障排查
+
+| 现象 | 常见原因 | 处理方法 |
+| --- | --- | --- |
+| `mmdebstrap` 或 `chroot` 报 `Exec format error` | x86_64 宿主机未注册 `qemu-aarch64` `binfmt_misc` | 安装 `qemu-user-static` 与 `binfmt-support`，执行 `sudo systemctl restart systemd-binfmt` 后确认 `/proc/sys/fs/binfmt_misc/qemu-aarch64*` 存在 |
+| 刷机后卡在 initramfs 救援 shell 报 UUID 不匹配 | 重建了 Btrfs 镜像（生成了新 UUID）但未同步更新 initramfs `/etc/k60-root.uuid` | 在救援 shell 执行 `blkid` 查看实际 UUID，或重新打包带最新 `$ROOTFS_UUID` 的 `$INITRAMFS_IMG` 与 `$BOOT_IMG` |
+| 启动后根目录容量仍只有 16 GiB | `k60-btrfs-grow.service` 未启用或执行失败 | 查看 `journalctl -u k60-btrfs-grow.service`，手动执行 `sudo btrfs filesystem resize max /` |
+| 首次启动 SSH 连接被拒绝 | `/etc/ssh/ssh_host_*` 已清空但缺少 `10-host-keys.conf` 自动生成脚本 | 通过串口登录后执行 `sudo ssh-keygen -A && sudo systemctl restart ssh` |
+| `fastboot flash userdata` 报镜像过大或格式无效 | 直接刷写了 raw 镜像而非 sparse 镜像 | 确认使用 `img2simg "$RAW_IMG" "$SPARSE_IMG" 4096` 转换后再刷写 |
+| 进入 GDM 后无法登录或黑屏 | 未内置本机 GPU 固件或 `default.target` 未指向 `graphical.target` | 检查 `/lib/firmware/qcom/a730_sqe.fw`、`/lib/firmware/qcom/gmu_gen70000.bin` 与 `journalctl -u gdm3 -b` |
+
+---
+
+## 将 Debian 用户空间内置到 Debian 系统镜像中
+
+### 编译内核与集成用户空间的先后关系与产物对应
+
+在一次性构建可开箱启动的整机镜像时，**内核编译、rootfs 集成、Btrfs 打包、initramfs 与 `boot.img` 打包之间存在严格的依赖顺序**：
+
+```text
+[1. 编译内核与模块] ──► Image, $FINAL_DTB, $KERNELRELEASE 模块树
+         │
+         ▼（modules_install 写入 $ROOTFS_DIR/lib/modules/$KERNELRELEASE）
+[2. 基础 Debian rootfs] ──► [3. chroot 离线集成用户空间、服务、配置、本地 .deb 与固件]
+                                     │
+                                     ▼（tar.zst 归档并解包到 Btrfs @root/@home）
+                            [4. 生成 Btrfs 镜像与 /etc/fstab] ──► 确定唯一 $ROOTFS_UUID
+                                     │                              └─► $SPARSE_IMG (userdata)
+                                     ▼（将 $ROOTFS_UUID 写入 /etc/k60-root.uuid）
+                            [5. 打包 initramfs + mkbootimg] ──► $BOOT_IMG (boot_${BOOT_SLOT})
+```
+
+#### 核心产物强耦合关系表
+
+| 上游产物 | 依赖它的下游对象 | 必须严格一致的字段 |
+| --- | --- | --- |
+| 内核 `Image` | `$ROOTFS_DIR/lib/modules/$KERNELRELEASE/` | `KERNELRELEASE` 版本串（含 `-dirty` 后缀） |
+| Btrfs 镜像 `$SPARSE_IMG` | `$ROOTFS_DIR/etc/fstab` 与 `$INITRAMFS_IMG` (`/etc/k60-root.uuid`) | `blkid` 读出的 Btrfs `UUID`（`$ROOTFS_UUID`） |
+| `linux-mondrian-debian` 本地 `.deb` 与配置 | `$ROOTFS_DIR` 内已装包与 `/etc/`、`/usr/local/` | ARM64 架构与 `trixie` / `trixie-backports` 依赖版本 |
+| 本机提取原厂固件 | `$ROOTFS_DIR/lib/firmware/` 与 `$INITRAMFS_IMG/lib/firmware/` | 固件路径（如 `qcom/a730_sqe.fw`、`qcom/mondrian/modem.mdt`、`slpi.mdt`） |
+
+> 关键原则：**先编内核、再向 rootfs 集成模块与用户空间、再生成 Btrfs 镜像取得 `$ROOTFS_UUID`，最后才生成带该 UUID 的 initramfs 与 `$BOOT_IMG`**。如果事后重新运行了 `mkfs.btrfs`，必须把新生成的 `$ROOTFS_UUID` 同步更新到 initramfs 并重打 `$BOOT_IMG`。
+
+---
+
+### 1. 前置条件
+
+1. 已按 [编译与部署内核](#编译内核) 完成内核编译，获得 `$KERNEL_OUT/arch/arm64/boot/Image`、`$FINAL_DTB`、`$KERNELRELEASE` 与已编译的内核模块（含 `$DEBIAN_REPO/power/k60-pon-s2.ko`）。
+2. 已按 [构建 Debian 系统](#构建-debian-系统) 准备好基础 ARM64 根文件系统目录 `$ROOTFS_DIR`（若从已有 `$ROOTFS_TAR` 恢复，可先解包至 `$ROOTFS_DIR`）。
+3. 已克隆 `linux-mondrian-debian` 至 `$DEBIAN_REPO`；如需预置自建 `.deb` 包（`libcamera`、`vkmark`、`libgtop`）和音频拓扑（`audio/out/XIAOMI-MONDRIAN-tplg.bin`），已按 [使用 Debian 用户空间仓库](#使用-debian-用户空间仓库) 备妥并放在 `$LOCAL_DEBS_DIR`。
+4. 宿主机已启用 ARM64 `qemu-aarch64` `binfmt_misc`（用于 chroot 执行 ARM64 `apt`、`depmod`、`systemctl` 等命令）。
+
+环境变量约定（沿用前文）：
+
+| 变量 | 说明 | 示例值 |
+| --- | --- | --- |
+| `$ROOTFS_DIR` | 待集成的目标 ARM64 根文件系统根目录 | `$WORKSPACE/out/debian-trixie-arm64/rootfs` |
+| `$KERNEL_SRC` / `$KERNEL_OUT` | 内核源码与构建输出目录 | `$WORKSPACE/linux-mondrian` / `$WORKSPACE/out/kernel` |
+| `$KERNELRELEASE` | 内核构建精确版本串 | 由 `make kernelrelease` 读取 |
+| `$DEBIAN_REPO` | `linux-mondrian-debian` 仓库路径 | `$WORKSPACE/linux-mondrian-debian` |
+| `$LOCAL_DEBS_DIR` | 预置自建 `+mondrian*` `.deb` 目录（可选） | `$WORKSPACE/out/mondrian-debs` |
+| `$LOCAL_FW_DIR` | 本机原厂提取固件目录（不入仓库，可选） | `$WORKSPACE/device-ref/firmware` |
+| `$TARGET_USER` | 目标系统普通管理员账户 | `debian` |
+
+---
+
+### 2. 操作步骤
+
+1. **准备 rootfs 目录并挂载 chroot 运行环境**：挂载 `/proc`、`/sys`、`/dev`、`/run` 与 DNS 解析文件（`/etc/resolv.conf`），确保退出时能完整卸载。
+2. **安装内核模块并重建模块依赖**：在宿主机执行 `INSTALL_MOD_PATH=$ROOTFS_DIR make modules_install`，安装 `k60-pon-s2.ko`，再在 chroot 内运行 `depmod -a "$KERNELRELEASE"`。
+3. **集成 `linux-mondrian-debian` 用户空间组件**：
+   - 安装 `system/`（`modules-load.d`、`modprobe.d`、`udev`、`wireplumber`）、`power/`（`logind`/`sleep`、蓝牙地址服务、早期串口切换）、`audio/`（UCM2 与已编译拓扑）、`camera/`（调优 YAML 与编译后的 `libmondrian-snapshot-af.so` 包装器）、`sensors/`（SLPI 传感代理、闪光灯 udev 规则与 GNOME Shell 扩展）、`gps/`（QMI LOC 桥接与 GeoClue 配置）。
+   - 在 chroot 内从 Debian APT 与 `$LOCAL_DEBS_DIR` 安装运行依赖（`--no-install-recommends`）及自建 `+mondrian*` `.deb` 包，并执行 `apt-mark hold`。
+4. **配置用户、网络、服务与本机固件**：确认用户属于 `sudo,video` 组、配置 NetworkManager / SSH、启用系统服务并掩蔽冲突的 `iio-sensor-proxy.service`；按需拷入本机提取的原厂固件。
+5. **清理并卸载 chroot，打包 Btrfs sparse 镜像**：写入 `/etc/fstab`（`@home`）与 `k60-btrfs-grow.service`，记录最新 `$ROOTFS_UUID`，转换为 `$SPARSE_IMG`。
+6. **同步 `$ROOTFS_UUID` 更新 initramfs 并打包 `$BOOT_IMG`**：将 `$ROOTFS_UUID` 写入 initramfs `/etc/k60-root.uuid`，重新打包 `$INITRAMFS_IMG` 与 `$BOOT_IMG`。
+7. **写入设备并冷启动验证**。
+
+---
+
+### 3. 命令示例
+
+#### 3.1 挂载 rootfs 并准备 chroot 环境
+
+**`【宿主机】`**
+
+```sh
+export WORKSPACE="${WORKSPACE:-$HOME/k60-port}"
+export KERNEL_SRC="$WORKSPACE/linux-mondrian"
+export KERNEL_OUT="$WORKSPACE/out/kernel"
+export DEBIAN_REPO="$WORKSPACE/linux-mondrian-debian"
+export ROOTFS_DIR="$WORKSPACE/out/debian-trixie-arm64/rootfs"
+export LOCAL_DEBS_DIR="$WORKSPACE/out/mondrian-debs"
+export LOCAL_FW_DIR="$WORKSPACE/device-ref/firmware"
+export ARCH=arm64
+export CROSS_COMPILE=aarch64-linux-gnu-
+export TARGET_USER="debian"
+export KERNELRELEASE="$(make -s -C "$KERNEL_SRC" O="$KERNEL_OUT" ARCH="$ARCH" kernelrelease)"
+
+# 挂载虚拟文件系统
+sudo mount -t proc proc "$ROOTFS_DIR/proc"
+sudo mount --rbind /sys "$ROOTFS_DIR/sys"
+sudo mount --make-rslave "$ROOTFS_DIR/sys"
+sudo mount --rbind /dev "$ROOTFS_DIR/dev"
+sudo mount --make-rslave "$ROOTFS_DIR/dev"
+sudo mount --bind /run "$ROOTFS_DIR/run"
+
+# 临时提供宿主机 DNS 解析（卸载前恢复）
+sudo cp -L /etc/resolv.conf "$ROOTFS_DIR/etc/resolv.conf"
+```
+
+#### 3.2 内置主线内核模块与独立电源键模块
+
+**`【宿主机】`**
+
+```sh
+sudo make -C "$KERNEL_SRC" O="$KERNEL_OUT" \
+  ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" \
+  INSTALL_MOD_PATH="$ROOTFS_DIR" \
+  INSTALL_MOD_STRIP=1 \
+  modules_install
+
+sudo rm -f "$ROOTFS_DIR/lib/modules/$KERNELRELEASE/build" \
+           "$ROOTFS_DIR/lib/modules/$KERNELRELEASE/source"
+
+if [ -f "$DEBIAN_REPO/power/k60-pon-s2.ko" ]; then
+  sudo install -D -m 0644 "$DEBIAN_REPO/power/k60-pon-s2.ko" \
+    "$ROOTFS_DIR/lib/modules/$KERNELRELEASE/extra/k60-pon-s2.ko"
+fi
+
+# 在 chroot 中生成与目标架构一致的 modules.dep
+sudo chroot "$ROOTFS_DIR" depmod -a "$KERNELRELEASE"
+```
+
+#### 3.3 集成 `linux-mondrian-debian` 系统配置、服务与用户空间模块
+
+**`【宿主机】`**（直接向 `$ROOTFS_DIR` 安装文件）
+
+```sh
+# 1. 系统模块加载顺序、udev 规则与 WirePlumber 相机命名
+sudo install -D -m 0644 "$DEBIAN_REPO"/system/modules-load.d/*.conf \
+  -t "$ROOTFS_DIR/etc/modules-load.d/"
+sudo install -D -m 0644 "$DEBIAN_REPO/system/modprobe.d/mondrian-audio.conf" \
+  "$ROOTFS_DIR/etc/modprobe.d/mondrian-audio.conf"
+sudo install -D -m 0644 "$DEBIAN_REPO/system/udev/rules.d/60-dma-heap.rules" \
+  "$ROOTFS_DIR/etc/udev/rules.d/60-dma-heap.rules"
+sudo install -D -m 0644 \
+  "$DEBIAN_REPO/system/wireplumber/wireplumber.conf.d/92-mondrian-camera-names.conf" \
+  "$ROOTFS_DIR/etc/wireplumber/wireplumber.conf.d/92-mondrian-camera-names.conf"
+
+# 2. 电源、休眠、早期串口与蓝牙固定本地地址服务
+sudo install -D -m 0644 "$DEBIAN_REPO/power/60-mondrian-power.conf" \
+  "$ROOTFS_DIR/etc/systemd/logind.conf.d/60-mondrian-power.conf"
+sudo install -D -m 0644 "$DEBIAN_REPO/power/60-mondrian-sleep.conf" \
+  "$ROOTFS_DIR/etc/systemd/sleep.conf.d/60-mondrian-sleep.conf"
+sudo install -D -m 0755 "$DEBIAN_REPO/power/mondrian-serial-early-only.py" \
+  "$ROOTFS_DIR/usr/local/libexec/mondrian-serial-early-only.py"
+sudo install -D -m 0644 "$DEBIAN_REPO/power/mondrian-serial-early-only.service" \
+  "$ROOTFS_DIR/etc/systemd/system/mondrian-serial-early-only.service"
+sudo install -D -m 0755 "$DEBIAN_REPO/power/mondrian-bluetooth-address.py" \
+  "$ROOTFS_DIR/usr/local/libexec/mondrian-bluetooth-address.py"
+sudo install -D -m 0644 "$DEBIAN_REPO/power/mondrian-bluetooth-address.service" \
+  "$ROOTFS_DIR/etc/systemd/system/mondrian-bluetooth-address.service"
+
+# 3. 音频拓扑（需已编译）与 ALSA UCM2
+if [ -f "$DEBIAN_REPO/audio/out/XIAOMI-MONDRIAN-tplg.bin" ]; then
+  sudo install -D -m 0644 "$DEBIAN_REPO/audio/out/XIAOMI-MONDRIAN-tplg.bin" \
+    "$ROOTFS_DIR/lib/firmware/qcom/sm8450/XIAOMI-MONDRIAN-tplg.bin"
+fi
+sudo install -D -m 0644 "$DEBIAN_REPO/audio/ucm2/conf.d/sm8450/XIAOMI-MONDRIAN.conf" \
+  "$ROOTFS_DIR/usr/share/alsa/ucm2/conf.d/sm8450/XIAOMI-MONDRIAN.conf"
+sudo install -D -m 0644 "$DEBIAN_REPO/audio/ucm2/Qualcomm/sm8450/Mondrian/XIAOMI-MONDRIAN.conf" \
+  "$ROOTFS_DIR/usr/share/alsa/ucm2/Qualcomm/sm8450/Mondrian/XIAOMI-MONDRIAN.conf"
+sudo install -D -m 0644 "$DEBIAN_REPO/audio/ucm2/Qualcomm/sm8450/Mondrian/HiFi.conf" \
+  "$ROOTFS_DIR/usr/share/alsa/ucm2/Qualcomm/sm8450/Mondrian/HiFi.conf"
+
+# 4. 相机调优配置与交叉编译 GNOME 相机对焦/零拷贝 GPU 旋转层
+sudo install -D -m 0644 "$DEBIAN_REPO/camera/ov16a1q.yaml" \
+  "$ROOTFS_DIR/usr/share/libcamera/ipa/simple/ov16a1q.yaml"
+sudo install -D -m 0644 "$DEBIAN_REPO/camera/ov64b40.yaml" \
+  "$ROOTFS_DIR/usr/share/libcamera/ipa/simple/ov64b40.yaml"
+
+"${CROSS_COMPILE}gcc" -O2 -Wall -Wextra -shared -fPIC \
+  -o "$WORKSPACE/out/libmondrian-snapshot-af.so" \
+  "$DEBIAN_REPO/camera/mondrian-snapshot-af.c" -ldl -lm
+sudo install -D -m 0755 "$WORKSPACE/out/libmondrian-snapshot-af.so" \
+  "$ROOTFS_DIR/usr/local/lib/mondrian/libmondrian-snapshot-af.so"
+sudo tee "$ROOTFS_DIR/usr/local/bin/snapshot" >/dev/null <<'EOF'
+#!/bin/sh
+export LD_PRELOAD=/usr/local/lib/mondrian/libmondrian-snapshot-af.so
+exec /usr/bin/snapshot "$@"
+EOF
+sudo chmod 0755 "$ROOTFS_DIR/usr/local/bin/snapshot"
+
+# 5. SLPI 传感器代理、60 Hz 自动亮度、PM8350C 闪光灯 udev 规则与 GNOME Shell 扩展
+sudo install -D -m 0755 "$DEBIAN_REPO/sensors/mondrian-sensor-proxy.py" \
+  "$ROOTFS_DIR/usr/local/libexec/mondrian-sensor-proxy.py"
+sudo install -D -m 0644 "$DEBIAN_REPO/sensors/mondrian-sensor-proxy.service" \
+  "$ROOTFS_DIR/etc/systemd/system/mondrian-sensor-proxy.service"
+sudo install -D -m 0644 "$DEBIAN_REPO/sensors/top.mondrian.AutoBrightness.conf" \
+  "$ROOTFS_DIR/etc/dbus-1/system.d/top.mondrian.AutoBrightness.conf"
+sudo install -D -m 0644 "$DEBIAN_REPO/sensors/90-mondrian-flash.rules" \
+  "$ROOTFS_DIR/etc/udev/rules.d/90-mondrian-flash.rules"
+sudo install -d \
+  "$ROOTFS_DIR/usr/share/gnome-shell/extensions/mondrian-auto-brightness@ltyliu.top"
+sudo install -m 0644 \
+  "$DEBIAN_REPO"/sensors/gnome-extension/mondrian-auto-brightness@ltyliu.top/* \
+  "$ROOTFS_DIR/usr/share/gnome-shell/extensions/mondrian-auto-brightness@ltyliu.top/"
+
+# 6. GNSS QMI LOC 桥接与 GeoClue 配置
+sudo install -D -m 0755 "$DEBIAN_REPO/gps/mondrian-gnss-daemon.py" \
+  "$ROOTFS_DIR/usr/local/libexec/mondrian-gnss/mondrian-gnss-daemon.py"
+sudo install -D -m 0644 "$DEBIAN_REPO/gps/mondrian-gnss.service" \
+  "$ROOTFS_DIR/etc/systemd/system/mondrian-gnss.service"
+sudo install -D -m 0644 "$DEBIAN_REPO/gps/50-mondrian-gnss.conf" \
+  "$ROOTFS_DIR/etc/geoclue/conf.d/50-mondrian-gnss.conf"
+sudo install -D -m 0644 "$DEBIAN_REPO/gps/mondrian-gps.conf" \
+  "$ROOTFS_DIR/etc/modules-load.d/mondrian-gps.conf"
+```
+
+#### 3.4 在 chroot 中安装运行包、本地定制 `.deb` 与配置服务
+
+**`【宿主机 → chroot】`**
+
+```sh
+# 1. 安装硬件用户空间依赖（切记 --no-install-recommends 避免拉入 droid-juicer）
+sudo chroot "$ROOTFS_DIR" apt-get update
+sudo DEBIAN_FRONTEND=noninteractive chroot "$ROOTFS_DIR" apt-get install -y --no-install-recommends \
+  qrtr-tools rmtfs tqftpserv hexagonrpcd qbootctl \
+  gpsd gpsd-clients geoclue-2.0 python3-dbus python3-gi
+
+# 2. 从 trixie-backports 安装 PipeWire 与 libcamera 基线
+sudo DEBIAN_FRONTEND=noninteractive chroot "$ROOTFS_DIR" apt-get install -y -t trixie-backports \
+  pipewire pipewire-audio pipewire-pulse wireplumber \
+  libspa-0.2-libcamera gstreamer1.0-libcamera libcamera-tools libcamera-v4l2
+
+# 3. 安装预置自建 +mondrian* .deb 包（如有）并锁定版本
+if [ -d "$LOCAL_DEBS_DIR" ] && ls "$LOCAL_DEBS_DIR"/*+mondrian*_arm64.deb >/dev/null 2>&1; then
+  sudo mkdir -p "$ROOTFS_DIR/tmp/mondrian-debs"
+  sudo cp "$LOCAL_DEBS_DIR"/*+mondrian*_arm64.deb "$ROOTFS_DIR/tmp/mondrian-debs/"
+  sudo DEBIAN_FRONTEND=noninteractive chroot "$ROOTFS_DIR" sh -c \
+    'apt-get install -y /tmp/mondrian-debs/*.deb'
+  sudo chroot "$ROOTFS_DIR" apt-mark hold libcamera0.7 libcamera-ipa libgtop-2.0-11 vkmark 2>/dev/null || true
+  sudo rm -rf "$ROOTFS_DIR/tmp/mondrian-debs"
+fi
+
+# 4. 确保普通用户拥有 video 组权限（访问 dma_heap 与 /sys/class/leds/white:flash）
+sudo chroot "$ROOTFS_DIR" usermod -aG sudo,video "$TARGET_USER"
+
+# 5. 配置 hexagonrpcd 使用本机 SLPI 目录
+sudo mkdir -p "$ROOTFS_DIR/etc/systemd/system/hexagonrpcd.service.d"
+sudo tee "$ROOTFS_DIR/etc/systemd/system/hexagonrpcd.service.d/10-mondrian.conf" >/dev/null <<'EOF'
+[Service]
+ExecStart=
+ExecStart=/usr/bin/hexagonrpcd -f /dev/fastrpc-sdsp -d sdsp -s -R /var/lib/mondrian-sensors/
+EOF
+
+# 6. 掩蔽冲突的 iio-sensor-proxy 并启用 Mondrian 服务
+sudo chroot "$ROOTFS_DIR" systemctl mask iio-sensor-proxy.service
+sudo chroot "$ROOTFS_DIR" systemctl enable \
+  mondrian-serial-early-only.service \
+  mondrian-bluetooth-address.service \
+  mondrian-sensor-proxy.service \
+  mondrian-gnss.service \
+  hexagonrpcd.service
+```
+
+#### 3.5 放置本机原厂固件（仅本地，不入仓库）
+
+如已从手机原 Android 分区提取本机固件至 `$LOCAL_FW_DIR`，可在打包前同步到 `$ROOTFS_DIR`：
+
+**`【宿主机】`**
+
+```sh
+# GPU、Wi-Fi、蓝牙、音频、相机模式、Modem、SLPI 等本机原厂固件目录示意
+# /lib/firmware/qcom/{a730_sqe.fw,gmu_gen70000.bin}
+# /lib/firmware/qcom/mondrian/{a730_zap.*,adsp.*,modem.*,slpi.*,ov64b40-4624x3472.bin,...}
+# /lib/firmware/ath11k/WCN6855/hw2.1/{amss.bin,m3.bin,board-2.bin}
+# /var/lib/mondrian-sensors/{dsp/sdsp,sensors/config,sensors/registry,socinfo}
+if [ -d "$LOCAL_FW_DIR/lib/firmware" ]; then
+  sudo cp -a "$LOCAL_FW_DIR/lib/firmware/." "$ROOTFS_DIR/lib/firmware/"
+fi
+if [ -d "$LOCAL_FW_DIR/var/lib/mondrian-sensors" ]; then
+  sudo mkdir -p "$ROOTFS_DIR/var/lib/mondrian-sensors"
+  sudo cp -a "$LOCAL_FW_DIR/var/lib/mondrian-sensors/." "$ROOTFS_DIR/var/lib/mondrian-sensors/"
+fi
+```
+
+#### 3.6 清理 chroot、生成镜像并同步更新 initramfs / `boot.img`
+
+**`【宿主机】`**
+
+```sh
+# 1. 清理 APT 缓存与临时文件，保持 machine-id 为空
+sudo rm -rf "$ROOTFS_DIR/var/cache/apt/archives"/*.deb "$ROOTFS_DIR/tmp"/* "$ROOTFS_DIR/var/tmp"/*
+sudo truncate -s 0 "$ROOTFS_DIR/etc/machine-id"
+
+# 2. 卸载 chroot 挂载点（必须按逆序）
+sudo umount "$ROOTFS_DIR/run"
+sudo umount -R "$ROOTFS_DIR/dev"
+sudo umount -R "$ROOTFS_DIR/sys"
+sudo umount "$ROOTFS_DIR/proc"
+
+# 3. 归档并制作 Btrfs sparse 镜像（执行后获取最终 $ROOTFS_UUID）
+#    具体命令见上文「构建 Debian 系统」中“卸载虚拟文件系统并归档 rootfs”与“制作 Btrfs 镜像”两节
+```
+
+完成 Btrfs 镜像制作并取得最终 `$ROOTFS_UUID` 后，**立即同步更新 initramfs 并重打 `$BOOT_IMG`**（见 [编译与部署内核](#构建-initramfs) 与 [3.7 节](#打包-android-boot-image-v2)），最后通过 Fastboot 成对刷写：
+
+```sh
+fastboot flash userdata "$SPARSE_IMG"
+fastboot flash "boot_${BOOT_SLOT}" "$BOOT_IMG"
+fastboot reboot
+```
+
+---
+
+### 4. 产物说明
+
+| 集成产物 | 路径 | 说明 |
+| --- | --- | --- |
+| 集成后的完整根文件系统镜像 | `$SPARSE_IMG` | 已含主线内核模块、用户空间配置/服务、定制 `.deb` 与 `@root`/`@home` 布局 |
+| 匹配的启动镜像 | `$BOOT_IMG` | 内置与 `$SPARSE_IMG` 匹配的 `$ROOTFS_UUID`、`$KERNELRELEASE` 内核及 `$FINAL_DTB` |
+| 模块依赖索引 | `$ROOTFS_DIR/lib/modules/$KERNELRELEASE/modules.dep` | 由 ARM64 chroot 内 `depmod -a` 生成 |
+
+---
+
+### 5. 验证方法
+
+#### 5.1 打包前宿主机静态检查
+
+**`【宿主机】`**
+
+```sh
+# 1. 确认内核模块与依赖表存在
+test -f "$ROOTFS_DIR/lib/modules/$KERNELRELEASE/modules.dep"
+
+# 2. 确认关键服务链接与冲突服务掩蔽到位
+ls -l "$ROOTFS_DIR/etc/systemd/system/iio-sensor-proxy.service"   # 应指向 /dev/null
+ls -l "$ROOTFS_DIR/etc/systemd/system/graphical.target.wants/mondrian-sensor-proxy.service"
+ls -l "$ROOTFS_DIR/etc/systemd/system/multi-user.target.wants/mondrian-gnss.service"
+
+# 3. 确认没有任何残留挂载点
+mount | grep "$ROOTFS_DIR" || echo "OK: no stale mounts"
+```
+
+#### 5.2 冷启动后目标机端到端验证
+
+**`【目标机】`**
+
+```sh
+# 1. 内核、存储与扩容状态
+uname -r
+findmnt -t btrfs -o TARGET,SOURCE,OPTIONS
+df -h / /home
+
+# 2. 关键服务状态
+systemctl is-active gdm3 NetworkManager ssh hexagonrpcd mondrian-sensor-proxy mondrian-gnss
+
+# 3. 硬件接口抽检（远程处理器、三摄、闪光灯、蓝牙、音频）
+grep -H . /sys/class/remoteproc/remoteproc*/{name,state}
+ls -l /dev/media0 /sys/class/leds/white:flash/brightness /dev/dma_heap/system
+wpctl status | head -n 45
+
+# 4. 桌面会话下启用自动亮度/手电筒快捷开关扩展
+gnome-extensions enable mondrian-auto-brightness@ltyliu.top
+gnome-extensions info mondrian-auto-brightness@ltyliu.top | grep -E '状态|State'
+```
+
+---
+
+### 6. 故障排查
+
+| 常见失败点 | 根因 | 排查与修复 |
+| --- | --- | --- |
+| 刷写后进不了 Debian，停在 initramfs 救援 shell | 先打包了 `$BOOT_IMG` 再重新执行了 `mkfs.btrfs`，导致 `/etc/k60-root.uuid` 与 `$SPARSE_IMG` 的 UUID 不一致 | 严格遵守“先定 Btrfs UUID，再打 initramfs 与 `$BOOT_IMG`”的顺序，用 `zcat "$INITRAMFS_IMG" \| cpio -i --to-stdout etc/k60-root.uuid` 核对 |
+| 开机后 `modprobe` 找不到模块或报 `Invalid module format` | 内核源码在编译模块后又被改动并重编 `Image`，导致 `KERNELRELEASE` 或 vermagic 漂移 | 在同一份 `$KERNEL_OUT` 下同步编译 `Image` 与 `modules`，再重新 `modules_install` 与 `depmod -a` |
+| 重启后加速度计失效，`mondrian-sensor-proxy` 未启动 | 1）未执行 `systemctl mask iio-sensor-proxy.service` 引发 `net.hadess.SensorProxy` BusName 抢占；2）将服务挂到 `multi-user.target` 与 `hexagonrpcd.service` 形成 systemd 启动环 | 确认 `iio-sensor-proxy.service` 已 mask，且 `mondrian-sensor-proxy.service` 使用仓库中的 `WantedBy=graphical.target` |
+| 普通用户无法打开手电筒或相机报 DMA heap 权限拒绝 | 未安装 `90-mondrian-flash.rules` / `60-dma-heap.rules`，或用户未加入 `video` 组 | 检查 `id` 是否含 `video`，重新安装 udev 规则并执行 `sudo udevadm control --reload-rules && sudo udevadm trigger` |
+| `tar` 归档或 `umount` 失败（`target is busy`） | chroot 中残留后台进程或 `/dev`、`/sys` 未递归卸载 | 执行 `fuser -vm "$ROOTFS_DIR"` 结束残留进程，再按 `/run` → `/dev`（`-R`）→ `/sys`（`-R`）→ `/proc` 顺序卸载 |
+| 系统启动后 `/etc/resolv.conf` 失效导致无法联网解析域名 | chroot 阶段拷贝的宿主机静态 `resolv.conf` 覆盖了 NetworkManager 管理的符号链接 | 在目标机确认 `/etc/resolv.conf` 由 NetworkManager 或 `systemd-resolved` 正常接管并重启 `NetworkManager` |
+
+---
+
+## 源码与仓库索引
 
 - [内核仓库 `main`](https://git.ltyliu.top/liu/linux-mondrian/src/branch/main)
 - [Debian 系统模块仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)
