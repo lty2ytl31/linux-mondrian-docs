@@ -22,7 +22,7 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 
 ## 适配状态
 
-状态更新：2026-11-23。
+状态更新：2026-11-24。
 
 | 项目 | 当前状态 |
 | --- | --- |
@@ -37,11 +37,14 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 | Wi-Fi | QCA6490 / ath11k PCIe 已工作；2.4/5 GHz 扫描、5 GHz 双天线连接、DHCP、DNS 与 HTTPS 正常，重启后自动联网 |
 | 蓝牙 | QCA6490 UART20 已工作；扫描、配对、连接及重启后通过本地服务配置固定本地管理地址正常 |
 | 扬声器与听筒 | 双 AW88261 功放（顶部 `0x34` / 底部 `0x35`）与 TLMM GPIO52 模拟开关正常；UCM2 提供 `Stereo speakers` 与 `SplitPCM` 单声道 `Earpiece`，支持桌面热切换与独立音量 |
-| 前置摄像头 | OV16A1Q（`cci0_i2c0 0x10`）+ WL2866D PMIC + SM8450 CAMSS + `camcc` 共享时钟/GDSC 保持已适配；配合 `libcamera 0.7.1` Adreno `DebayerEGL` GPU 去马赛克与 AWB 抑闪补丁，30 fps 重复采集与 PipeWire 正常 |
+| 摄像头（三摄） | 前置 OV16A1Q、后置主摄 OV64B40（3-trio C-PHY + DW9800V VCM 对比度自动对焦/点击对焦）、后置超广角 OV08D10 均已适配；配合 `libcamera 0.7.1` Adreno `DebayerEGL` GPU 去马赛克、AWB 抑闪与 CDAF 补丁，GNOME「相机」支持三摄切换、点击对焦与零拷贝 GPU 四方向自动旋转 |
+| 闪光灯与手电筒 | PM8350C Flash LED（`/sys/class/leds/white:flash`，500 mA 手电筒 / 1500 mA 闪光）已启用；GNOME 快捷面板提供「手电筒」开关 |
+| 传感器与自动亮度 | SLPI（`remoteproc_slpi`）+ `hexagonrpcd` + `mondrian-sensor-proxy` 已工作；LSM6DSO 加速度计支持四方向屏幕自动旋转，STK3BCX 环境光传感器驱动 60 Hz 11-bit OLED 丝滑自动亮度并在 GNOME 快捷面板提供「自动亮度」开关 |
+| GNSS / GPS | MPSS（`remoteproc_mpss`）+ `rmtfs_mem` + QMI LOC 守护进程已工作，自动注入 UTC 时间与 XTRA3 星历，向 GeoClue 与 `gpsd` 按需输出多星座 1 Hz NMEA |
 | 电池与有线充电 | `qcom_battmgr` 已修正 Mondrian 属性编号与状态通知；不拔线重启即刻显示充电，小米 67 W UVDM 认证后 BQ2597x 2:1 电荷泵已工作（实测 55–57% 电量下电荷泵 32.96 W / 电池净输入 30.04 W）；支持第三方标准 USB-PD PPS 回退；无线充电暂未适配 |
 | USB OTG | 不拔线冷重启支持带 PD 充电的扩展坞（`[host]`/`[sink]`）与 U 盘自动挂载；纯 OTG 反向供电 5.20 V，`[source]`/`[host]` 自动挂载 FAT/NTFS U 盘（直接读取 24.2 MB/s） |
 | 调试与 SSH | USB ACM 可用于 initramfs 与早期启动救援，登录后自动让位给 OTG；Wi-Fi SSH 已启用并关闭 root 直登 |
-| 尚未适配 | 后置摄像头、蜂窝网络、无线充电、蓝牙音频与磁盘休眠（hibernation） |
+| 尚未适配 | 蜂窝网络、无线充电、蓝牙音频与磁盘休眠（hibernation） |
 
 内核适配源码和设备树已合并至 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian) `main` 分支（初始合并提交 `f2375f7` 起持续更新），只包含内核源码和设备树，不含构建产物或原厂固件。Debian 用户空间模块、音频拓扑源码、UCM2、`libcamera`/`vkmark`/`gnome-shell`/`libgtop` 补丁、系统规则与启动辅助脚本维护在 [linux-mondrian-debian 仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)。
 
@@ -57,11 +60,20 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 - 驱动修复：`sound/soc/codecs/aw88261.c` 将 `aw88261_start()` 门控至 `dapm_active && stream_active`，在听筒模式下完全关断底部 `0x35`，并在 `Music` / `Receiver` 档案切换时保留 ALSA 音量配置。
 - 拓扑与 UCM2：`linux-mondrian-debian/audio/` 提供 48 kHz、4×32 bit Tertiary TDM（`0x0800101b` 同步参数与本机 ACDB 一致）拓扑源码及 UCM2；扬声器模式使用 −3.0 dB 硬件增益（ALSA `348`），听筒模式使用原厂 `Receiver` 档案 0.0 dB（ALSA `360`）并通过 PipeWire 原生 `SplitPCM` 将双声道混为单声道送入顶部功放。
 
-### 前置摄像头（OV16A1Q + WL2866D + CAMSS）
+### 摄像头（OV16A1Q 前摄 + OV64B40 主摄 + OV08D10 超广角）
 
-- 硬件与内核：`drivers/regulator/wl2866d-regulator.c` 驱动 I2C5 0x28 相机 PMIC；`drivers/media/i2c/ov16a1q.c` 驱动 `cci0_i2c0 0x10` 的 OV16A1Q（芯片 ID `0x1641`、`SBGGR10_1X10`、曝光下限 `32`、`orientation = <0>`、`rotation = <0>`）；`drivers/media/platform/qcom/camss/` 补齐 SM8450/SM8475 CSIPHY/CSID/VFE 资源与 `camss_formats` 接线（`msm_csiphy4 -> msm_csid0 -> msm_vfe0_rdi0`）。
-- 时钟与电源域稳定：`drivers/clk/qcom/camcc-sm8450.c` 将 33 个 PLL RCG 切为 `clk_rcg2_shared_ops`，为 9 个 GDSC 启用 `RETAIN_FF_ENABLE` 并标记 `CAM_CC_SLEEP_CLK` 为关键时钟，解决重复开关流与模块重载时 GDSC 卡死。
-- 用户空间：`linux-mondrian-debian/camera/` 提供 `ov16a1q.yaml` 黑电平/流水线调优文件以及 `libcamera 0.7.1-1~bpo13+1+mondrian1` 补丁（启用 Adreno 725 OpenGL ES 3.2 `DebayerEGL`、注册 `CameraSensorHelperOv16a1q` / `CameraSensorProperties`，并在 `Awb::process` 增加暗帧/过曝保持、增益限幅及指数平滑）。
+- 硬件与内核：`drivers/regulator/wl2866d-regulator.c` 驱动 I2C5 `0x28` 相机 PMIC；`drivers/media/i2c/ov16a1q.c` 驱动前摄 OV16A1Q（`cci0_i2c0 0x10`，`msm_csiphy4`）；`drivers/media/i2c/ov08d10.c` 补齐 Mondrian 芯片 ID `0x5647` 与 fwnode 方向属性驱动后置超广角（`cci0_i2c0 0x36`）；`drivers/media/i2c/ov64b40.c` 驱动后置 64 MP 主摄（`cci0_i2c1 0x10`，3-trio C-PHY 经 `msm_csiphy2` 输出 4624×3472 RAW10 @ 30 fps）及伴生 DW9800V VCM 马达（`0x0c`，通过 `V4L2_CID_FOCUS_ABSOLUTE` 控制）。`drivers/media/platform/qcom/camss/` 补齐 SM8450/SM8475 D-PHY 与 C-PHY 资源、复位释放顺序与中断屏蔽；`drivers/clk/qcom/camcc-sm8450.c` 启用共享时钟与 GDSC 保持位消除反复开关流卡死。
+- 用户空间：`linux-mondrian-debian/camera/` 提供 `ov16a1q.yaml`、`ov64b40.yaml` 调优文件以及 `libcamera 0.7.1-1~bpo13+1+mondrian3` 补丁（Adreno 725 OpenGL ES 3.2 `DebayerEGL`、AWB 瞬态抑闪、传感器辅助类与 8×8 梯度网格 SoftISP CDAF 自动对焦）；`mondrian-snapshot-af.c` 为 GNOME「相机」（`snapshot 48`）提供主摄点击对焦环及基于 GTK4 `GdkPaintable` 代理的零拷贝 GPU 四方向自动旋转（拍照与录像分别通过 `camerabin` 的 `image-filter` / `video-filter` 旋转）；`system/wireplumber/` 区分主摄与超广角显示名称。
+
+### SLPI 传感器、自动亮度与闪光灯
+
+- 内核与固件：`sm8475-xiaomi-mondrian.dts` 启用 `remoteproc_slpi`（`qcom/mondrian/slpi.mdt`）和 `pm8350c_flash`（`led-sources = <1>`，手电筒上限 500 mA、闪光上限 1500 mA / 1280 ms）。SLPI 固件、FastRPC 库与本机传感器注册表留在手机本地，不随源码分发。
+- 用户空间：`linux-mondrian-debian/sensors/` 提供直连 SLPI QMI SSC（QRTR 服务 `400`）的 `mondrian-sensor-proxy.py`（实现标准 `net.hadess.SensorProxy` 与 `top.mondrian.AutoBrightness`，驱动 LSM6DSO 四方向屏幕自动旋转及 STK3BCX 60 Hz 11-bit OLED 对数曲线丝滑自动亮度）、`/sys/class/leds/white:flash` udev 权限规则，以及带「自动亮度」「手电筒」快捷开关的 GNOME Shell 48 扩展。
+
+### GNSS / GPS 定位（MPSS QMI LOC）
+
+- `sm8475-xiaomi-mondrian-memory.dtsi` 恢复空闲内存 `0xdf000000` 处 `0x280000` 字节 `rmtfs_mem`，`sm8475-xiaomi-mondrian.dts` 启用 `remoteproc_mpss`（`qcom/mondrian/modem.mdt`，本机 `modem_b` 固件留在手机本地）。
+- `linux-mondrian-debian/gps/` 的 `mondrian-gnss-daemon.py` 直连内核 `AF_QIPCRTR` QMI DMS/LOC，冷启动自动切至 `online`、完成 Gen9 Master Client + HAL 注册并注入 UTC 时间与 XTRA3 星历，向 GeoClue（`/run/mondrian-gnss/nmea.sock`）和 `gpsd`（`127.0.0.1:2948`）按需提供多星座 1 Hz NMEA，空闲自动停机。
 
 ### 电池、67 W 快充与 USB OTG
 
@@ -130,7 +142,8 @@ make O=out -j"$(nproc)" Image qcom/sm8475-xiaomi-mondrian.dtb
 - **显示**：`CONFIG_DRM_MSM_DPU=y`、`CONFIG_DRM_MSM_DSI=y`、`CONFIG_DRM_MSM_DSI_7NM_PHY=y`、`CONFIG_DRM_PANEL_XIAOMI_M11A_42_02_0A=y`、`CONFIG_SM_DISPCC_8450=y`、`CONFIG_BACKLIGHT_CLASS_DEVICE=y`
 - **Wi-Fi 与蓝牙**：`CONFIG_ATH11K=m`、`CONFIG_ATH11K_PCI=m`、`CONFIG_PCI_PWRCTRL_PWRSEQ=m`、`CONFIG_BT=m`、`CONFIG_BT_LE=y`、`CONFIG_BT_HCIUART=m`、`CONFIG_BT_HCIUART_QCA=y`、`CONFIG_SERIAL_QCOM_GENI=y`
 - **音频（扬声器 + 听筒）**：`CONFIG_SND_SOC_AW88261=m`、`CONFIG_SND_SOC_SIMPLE_MUX=m`、`CONFIG_SND_SOC_SC8280XP=m`、`CONFIG_QCOM_Q6V5_PAS=m`、`CONFIG_QCOM_PD_MAPPER=m`
-- **前置摄像头**：`CONFIG_REGULATOR_WL2866D=m`、`CONFIG_VIDEO_OV16A1Q=m`、`CONFIG_QCOM_CAMSS=m`、`CONFIG_SM_CAMCC_8450=m`、`CONFIG_DMABUF_HEAPS_SYSTEM=m`
+- **摄像头（三摄）**：`CONFIG_REGULATOR_WL2866D=m`、`CONFIG_VIDEO_OV16A1Q=m`、`CONFIG_VIDEO_OV64B40=m`、`CONFIG_VIDEO_OV08D10=m`、`CONFIG_QCOM_CAMSS=m`、`CONFIG_SM_CAMCC_8450=m`、`CONFIG_DMABUF_HEAPS_SYSTEM=m`
+- **SLPI 传感器、GNSS 与闪光灯**：`CONFIG_QCOM_RMTFS_MEM=m`、`CONFIG_QCOM_FASTRPC=m`、`CONFIG_LEDS_QCOM_FLASH=m`、`CONFIG_LEDS_CLASS_FLASH=m`
 - **电池、快充与 USB Type-C**：`CONFIG_BATTERY_QCOM_BATTMGR=m`、`CONFIG_TYPEC_UCSI=m`、`CONFIG_UCSI_PMIC_GLINK=m`
 
 使用原生显示 DTB 目标编译内核与模块（`scripts/config` 或 `menuconfig` 启用上述配置后执行）：
