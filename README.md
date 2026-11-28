@@ -34,7 +34,7 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 
 ## 适配状态
 
-状态更新：2026-11-24。
+状态更新：2026-11-28。
 
 | 项目 | 当前状态 |
 | --- | --- |
@@ -42,10 +42,10 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 | 存储 | SM8475 UFS 控制器和 QMP PHY 工作；userdata 使用 Btrfs，`@root` 与 `@home` 子卷正常挂载，文件系统扩展至约 462 GiB |
 | 显示 | 原生 DPU 与 DSI 驱动已接管屏幕，支持 1440×3200 60/120 Hz 切换；GNOME Wayland 与 Settings 均使用 GPU 渲染；已修复 `FB_DAMAGE_CLIPS` 负坐标帧拒绝与 `vkmark` 300% 缩放 `wl_surface error 2` |
 | 触摸 | Goodix GT9916S 通过主线 Berlin SPI 驱动工作；重启后自动启用，支持多指触控 |
-| GPU | Adreno 730v3 以 `FD725` 工作；Mesa OpenGL ES 与 Vulkan 渲染及游戏均正常 |
+| GPU | Adreno 730v3 以 `FD725` 工作；用户态升级至 `trixie-backports` Mesa `26.1.6-1~bpo13+1`（Vulkan 1.4.354），内核 `a7xx_pwrup_reglist_regs[]` 已补入 `TPL1_NC_MODE_CNTL`/`SP_NC_MODE_CNTL` 解决 4-ring 抢占后 `USPTP` `HBB` 回退导致计算着色器 `imageStore` 与非原生全屏分辨率花屏 |
 | 屏幕键盘 | 250% 横屏时的底部按键截断已修复；重构高度逻辑后空格与符号键正常 |
 | CPU 信息 | 已修复 `libgtop` 2.41.3 的 ARM 核心名称识别；GNOME“关于”显示 Cortex-X2、Cortex-A710 × 3、Cortex-A510 × 4 |
-| 按键与休眠 | 音量键、电源键及短按 s2idle 挂起/唤醒正常；独立电源键模块禁用 PMK8350 S2 硬复位 |
+| 按键与休眠 | 音量键、独立 `k60-pon-s2` 禁用 PMK8350 S2 硬复位、短按电源键息屏/亮屏与遵循 GNOME 锁屏设置均已适配；保留 `s2idle` 配置 |
 | Wi-Fi | QCA6490 / ath11k PCIe 已工作；2.4/5 GHz 扫描、5 GHz 双天线连接、DHCP、DNS 与 HTTPS 正常，重启后自动联网 |
 | 蓝牙 | QCA6490 UART20 已工作；扫描、配对、连接及重启后通过本地服务配置固定本地管理地址正常 |
 | 扬声器与听筒 | 双 AW88261 功放（顶部 `0x34` / 底部 `0x35`）与 TLMM GPIO52 模拟开关正常；UCM2 提供 `Stereo speakers` 与 `SplitPCM` 单声道 `Earpiece`，支持桌面热切换与独立音量 |
@@ -55,8 +55,9 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 | GNSS / GPS | MPSS（`remoteproc_mpss`）+ `rmtfs_mem` + QMI LOC 守护进程已工作，自动注入 UTC 时间与 XTRA3 星历，向 GeoClue 与 `gpsd` 按需输出多星座 1 Hz NMEA |
 | 电池与有线充电 | `qcom_battmgr` 已修正 Mondrian 属性编号与状态通知；不拔线重启即刻显示充电，小米 67 W UVDM 认证后 BQ2597x 2:1 电荷泵已工作（实测 55–57% 电量下电荷泵 32.96 W / 电池净输入 30.04 W）；支持第三方标准 USB-PD PPS 回退；无线充电暂未适配 |
 | USB OTG | 不拔线冷重启支持带 PD 充电的扩展坞（`[host]`/`[sink]`）与 U 盘自动挂载；纯 OTG 反向供电 5.20 V，`[source]`/`[host]` 自动挂载 FAT/NTFS U 盘（直接读取 24.2 MB/s） |
-| 调试与 SSH | USB ACM 可用于 initramfs 与早期启动救援，登录后自动让位给 OTG；Wi-Fi SSH 已启用并关闭 root 直登 |
-| 尚未适配 | 蜂窝网络、无线充电、蓝牙音频与磁盘休眠（hibernation） |
+| 调试与 SSH | USB ACM（`ttyGS0`）用于 initramfs 与早期启动救援；登录后自动切至 CDC NCM + `WINNCM` USB 以太网连接（`usb0` `192.168.42.2/24`）用于 USB SSH；Wi-Fi SSH 已启用并关闭 root 直登 |
+| Steam / Proton | ARM64 客户端运行于官方 `~/.local/share/Steam`，宿主机直跑 `steamrtarm64/steam` 与 `steam-runtime-launcher-service`，`Proton 11.0 (ARM64)` 游戏启动与全屏分辨率切换实测通过 |
+| 尚未适配 | 蜂窝网络、无线充电、蓝牙音频、微距摄像头、屏下指纹与磁盘休眠（hibernation） |
 
 内核适配源码和设备树已合并至 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian) `main` 分支（初始合并提交 `f2375f7` 起持续更新），只包含内核源码和设备树，不含构建产物或原厂固件。Debian 用户空间模块、音频拓扑源码、UCM2、`libcamera`/`vkmark`/`gnome-shell`/`libgtop` 补丁、系统规则与启动辅助脚本维护在 [linux-mondrian-debian 仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)。
 
@@ -86,6 +87,16 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 
 - `sm8475-xiaomi-mondrian-memory.dtsi` 恢复空闲内存 `0xdf000000` 处 `0x280000` 字节 `rmtfs_mem`，`sm8475-xiaomi-mondrian.dts` 启用 `remoteproc_mpss`（`qcom/mondrian/modem.mdt`，本机 `modem_b` 固件留在手机本地）。
 - `linux-mondrian-debian/gps/` 的 `mondrian-gnss-daemon.py` 直连内核 `AF_QIPCRTR` QMI DMS/LOC，冷启动自动切至 `online`、完成 Gen9 Master Client + HAL 注册并注入 UTC 时间与 XTRA3 星历，向 GeoClue（`/run/mondrian-gnss/nmea.sock`）和 `gpsd`（`127.0.0.1:2948`）按需提供多星座 1 Hz NMEA，空闲自动停机。
+
+### Adreno 725/730 抢占寄存器恢复与 Mesa `26.1.6`
+
+- **问题根因**：Linux 7.3.4 上游 `drivers/gpu/drm/msm/adreno/a6xx_catalog.c` 中 `a7xx_pwrup_reglist_regs[]` 遗漏了 `REG_A6XX_TPL1_NC_MODE_CNTL`（`0xb604`）与 `REG_A6XX_SP_NC_MODE_CNTL`（`0xae02`），且 Adreno 730/725（`0x07030001`/`0x07030002`）未使用 `.ifpc_reglist`。当应用向默认 `ring 2` / `ring 1` 提交作业触发 4-ring 抢占切换时，`USPTP`（`location: 3`）中的 `SP_NC_MODE_CNTL` 会从 `0x00000026`（`HBB=16`、`uavflagprd_inv=2`）回落到硬件复位值 `0x00000002`（`HBB=14`），导致所有宽度为 256 像素整数倍（`tiles % 4 == 0`）的计算着色器 `imageStore`（含 Proton `win32u.so` 全屏缩放着色器 `blit_comp_spv`）出现 64×16 砖块错位花屏。
+- **修复验证**：`linux-mondrian` 将两寄存器移入 `a7xx_pwrup_reglist_regs[]` 并移除 `a750_ifpc_reglist_regs[]` 重复项后，抢占切换及游戏运行后 `SP_NC_MODE_CNTL` 稳定保持 `0x00000026`，全宽度 `imageStore` 错误数为 0；结合 Debian `trixie-backports` Mesa `26.1.6-1~bpo13+1`（Turnip Vulkan `1.4.354`），Proton 游戏全屏/窗口多分辨率切换全部清晰正常。
+
+### USB NCM 网络通道与电源键短按熄屏
+
+- **USB NCM / `WINNCM` USB SSH**：`linux-mondrian-debian/usb-network/` 在桌面启动并关闭早期 `g_serial` 后创建 configfs CDC NCM + Microsoft OS 1.0 `WINNCM` gadget，配合 udev/NetworkManager 托管规则与 `10-mondrian-usb-no-gateway.conf`（不下发默认路由与 DNS）在 `usb0` 启用 `192.168.42.2/24`（`method=shared`、`never-default=true`），可经 USB-C 线提供高速 SSH 与网络调试，同时不影响宿主机原有路由。
+- **电源键短按息屏与锁屏**：`linux-mondrian-debian/power/mondrian-power-key.py` 在 logind `HandlePowerKey=ignore`、GNOME `power-button-action='nothing'` 且**不对输入设备调用 `EVIOCGRAB`** 的条件下监听 `pmic_pwrkey`，确保 Mutter / GNOME Shell 48 锁屏界面正常撤除黑遮罩并按 `lock-enabled` / `lock-delay` 切换显示电源状态。
 
 ### 电池、67 W 快充与 USB OTG
 
@@ -278,10 +289,14 @@ CONFIG_DRM_SIMPLEDRM=y
 CONFIG_DRM_FBDEV_EMULATION=y
 # CONFIG_FB_SIMPLE is not set
 
-# 3. 早期 USB 串口救援与字体
+# 3. 早期 USB 串口救援、Configfs NCM USB 网络与字体
 CONFIG_USB_GADGET=y
 CONFIG_USB_G_SERIAL=y
+CONFIG_USB_CONFIGFS=y
+CONFIG_USB_CONFIGFS_NCM=y
+CONFIG_USB_F_NCM=y
 CONFIG_FONT_TER16x32=y
+# 按需可选：CONFIG_NTSYNC=m（配合新版 Proton/Wine 使用 /dev/ntsync）
 
 # 4. Wi-Fi 与蓝牙（QCA6490）
 CONFIG_ATH11K=m
@@ -480,7 +495,7 @@ tar -C "$MOD_STAGING/lib/modules" -cf - "$KERNELRELEASE" \
 
 2. **将手机切入 Fastboot 模式并刷写活动槽位 `boot` 分区**：
 
-> 警告：刷写分区前请确认 `fastboot getvar current-slot` 与目标 `$BOOT_SLOT` 一致，并已保存可恢复的原槽位 `boot` 备份镜像。
+> 警告：刷入 `boot` 分区（`boot_a` / `boot_b`）**只能通过 `fastboot` 执行**，禁止在运行中的 Linux 系统内直接通过 `dd` 或块设备路径写入；刷写前请确认 `fastboot getvar current-slot` 与目标 `$BOOT_SLOT` 一致，并已备份原槽位 `boot` 镜像。
 
 **`【宿主机】`**
 
@@ -786,7 +801,9 @@ sudo apt-get install -y ../debs/vkmark_*+mondrian*_arm64.deb
 - 音频：`audio/README.md`（编译 `XIAOMI-MONDRIAN-tplg.bin` 并安装 `audio/ucm2/`）
 - 传感器、自动亮度与手电筒：`sensors/README.md`
 - GNSS 定位：`gps/README.md`
-- 电源、蓝牙地址与早期串口：`README.md`（`power/` 与 `system/` 章节）
+- 电源（含 `mondrian-power-key` 短按息屏）、蓝牙地址与早期串口：`README.md`（`power/` 与 `system/` 章节）
+- USB NCM 网络（`WINNCM` USB SSH）：`usb-network/README.md`
+- 将 Mesa 图形栈（`26.1.6+`，Turnip Vulkan `1.4.354`）切换至 `trixie-backports`：可在已启用 `trixie-backports` 后通过 `sudo apt-get install -y -t "${DEBIAN_SUITE}-backports" mesa-vulkan-drivers libglx-mesa0 libegl-mesa0` 同步升级（需注销重登或重启使桌面进程重新加载新库）。
 
 #### 3.4 本地 APT 仓库与离线包缓存使用方法
 
@@ -1104,11 +1121,11 @@ ExecStartPre=/usr/sbin/sshd -t
 EOF
 sudo rm -f "$ROOTFS_DIR"/etc/ssh/ssh_host_*
 
-# 6. 预置 USB 调试网络（可选）与启用服务
+# 6. 预置 USB NCM 网络连接（与 usb-network/10-mondrian-usb-no-gateway.conf 配合使用）与启用服务
 sudo mkdir -p "$ROOTFS_DIR/etc/NetworkManager/system-connections"
 sudo tee "$ROOTFS_DIR/etc/NetworkManager/system-connections/k60-usb.nmconnection" >/dev/null <<'EOF'
 [connection]
-id=K60 USB network
+id=k60-usb
 type=ethernet
 interface-name=usb0
 autoconnect=true
@@ -1116,7 +1133,7 @@ autoconnect=true
 [ethernet]
 
 [ipv4]
-method=manual
+method=shared
 address1=192.168.42.2/24
 never-default=true
 
@@ -1371,7 +1388,7 @@ systemctl is-active gdm3 NetworkManager ssh
 1. **准备 rootfs 目录并挂载 chroot 运行环境**：挂载 `/proc`、`/sys`、`/dev`、`/run` 与 DNS 解析文件（`/etc/resolv.conf`），确保退出时能完整卸载。
 2. **安装内核模块并重建模块依赖**：在宿主机执行 `INSTALL_MOD_PATH=$ROOTFS_DIR make modules_install`，安装 `k60-pon-s2.ko`，再在 chroot 内运行 `depmod -a "$KERNELRELEASE"`。
 3. **集成 `linux-mondrian-debian` 用户空间组件**：
-   - 安装 `system/`（`modules-load.d`、`modprobe.d`、`udev`、`wireplumber`）、`power/`（`logind`/`sleep`、蓝牙地址服务、早期串口切换）、`audio/`（UCM2 与已编译拓扑）、`camera/`（调优 YAML 与编译后的 `libmondrian-snapshot-af.so` 包装器）、`sensors/`（SLPI 传感代理、闪光灯 udev 规则与 GNOME Shell 扩展）、`gps/`（QMI LOC 桥接与 GeoClue 配置）。
+   - 安装 `system/`（`modules-load.d`、`modprobe.d`、`udev`、`wireplumber`）、`power/`（`logind`/`sleep`、短按息屏守护进程、蓝牙地址服务、早期串口切换）、`usb-network/`（CDC NCM + `WINNCM` USB SSH）、`audio/`（UCM2 与已编译拓扑）、`camera/`（调优 YAML 与编译后的 `libmondrian-snapshot-af.so` 包装器）、`sensors/`（SLPI 传感代理、闪光灯 udev 规则与 GNOME Shell 扩展）、`gps/`（QMI LOC 桥接与 GeoClue 配置）。
    - 在 chroot 内从 Debian APT 与 `$LOCAL_DEBS_DIR` 安装运行依赖（`--no-install-recommends`）及自建 `+mondrian*` `.deb` 包，并执行 `apt-mark hold`。
 4. **配置用户、网络、服务与本机固件**：确认用户属于 `sudo,video` 组、配置 NetworkManager / SSH、启用系统服务并掩蔽冲突的 `iio-sensor-proxy.service`；按需拷入本机提取的原厂固件。
 5. **清理并卸载 chroot，打包 Btrfs sparse 镜像**：写入 `/etc/fstab`（`@home`）与 `k60-btrfs-grow.service`，记录最新 `$ROOTFS_UUID`，转换为 `$SPARSE_IMG`。
@@ -1450,11 +1467,15 @@ sudo install -D -m 0644 \
   "$DEBIAN_REPO/system/wireplumber/wireplumber.conf.d/92-mondrian-camera-names.conf" \
   "$ROOTFS_DIR/etc/wireplumber/wireplumber.conf.d/92-mondrian-camera-names.conf"
 
-# 2. 电源、休眠、早期串口与蓝牙固定本地地址服务
+# 2. 电源、休眠、短按息屏、早期串口、USB NCM 网络与蓝牙固定本地地址服务
 sudo install -D -m 0644 "$DEBIAN_REPO/power/60-mondrian-power.conf" \
   "$ROOTFS_DIR/etc/systemd/logind.conf.d/60-mondrian-power.conf"
 sudo install -D -m 0644 "$DEBIAN_REPO/power/60-mondrian-sleep.conf" \
   "$ROOTFS_DIR/etc/systemd/sleep.conf.d/60-mondrian-sleep.conf"
+sudo install -D -m 0755 "$DEBIAN_REPO/power/mondrian-power-key.py" \
+  "$ROOTFS_DIR/usr/local/libexec/mondrian-power-key.py"
+sudo install -D -m 0644 "$DEBIAN_REPO/power/mondrian-power-key.service" \
+  "$ROOTFS_DIR/etc/systemd/system/mondrian-power-key.service"
 sudo install -D -m 0755 "$DEBIAN_REPO/power/mondrian-serial-early-only.py" \
   "$ROOTFS_DIR/usr/local/libexec/mondrian-serial-early-only.py"
 sudo install -D -m 0644 "$DEBIAN_REPO/power/mondrian-serial-early-only.service" \
@@ -1463,6 +1484,16 @@ sudo install -D -m 0755 "$DEBIAN_REPO/power/mondrian-bluetooth-address.py" \
   "$ROOTFS_DIR/usr/local/libexec/mondrian-bluetooth-address.py"
 sudo install -D -m 0644 "$DEBIAN_REPO/power/mondrian-bluetooth-address.service" \
   "$ROOTFS_DIR/etc/systemd/system/mondrian-bluetooth-address.service"
+sudo install -D -m 0755 "$DEBIAN_REPO/usb-network/mondrian-usb-network.py" \
+  "$ROOTFS_DIR/usr/local/libexec/mondrian-usb-network.py"
+sudo install -D -m 0644 "$DEBIAN_REPO/usb-network/mondrian-usb-network.service" \
+  "$ROOTFS_DIR/etc/systemd/system/mondrian-usb-network.service"
+sudo install -D -m 0644 "$DEBIAN_REPO/usb-network/90-mondrian-usb-nm.rules" \
+  "$ROOTFS_DIR/etc/udev/rules.d/90-mondrian-usb-nm.rules"
+sudo install -D -m 0644 "$DEBIAN_REPO/usb-network/10-mondrian-usb.conf" \
+  "$ROOTFS_DIR/etc/NetworkManager/conf.d/10-mondrian-usb.conf"
+sudo install -D -m 0644 "$DEBIAN_REPO/usb-network/10-mondrian-usb-no-gateway.conf" \
+  "$ROOTFS_DIR/etc/NetworkManager/dnsmasq-shared.d/10-mondrian-usb-no-gateway.conf"
 
 # 3. 音频拓扑（需已编译）与 ALSA UCM2
 if [ -f "$DEBIAN_REPO/audio/out/XIAOMI-MONDRIAN-tplg.bin" ]; then
@@ -1560,7 +1591,9 @@ EOF
 # 6. 掩蔽冲突的 iio-sensor-proxy 并启用 Mondrian 服务
 sudo chroot "$ROOTFS_DIR" systemctl mask iio-sensor-proxy.service
 sudo chroot "$ROOTFS_DIR" systemctl enable \
+  mondrian-power-key.service \
   mondrian-serial-early-only.service \
+  mondrian-usb-network.service \
   mondrian-bluetooth-address.service \
   mondrian-sensor-proxy.service \
   mondrian-gnss.service \
