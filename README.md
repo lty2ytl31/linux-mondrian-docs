@@ -13,6 +13,7 @@
 - [构建 Debian 系统](#构建-debian-系统)
 - [将 Debian 用户空间内置到 Debian 系统镜像中](#将-debian-用户空间内置到-debian-系统镜像中)
 - [源码与仓库索引](#源码与仓库索引)
+- [屏下指纹适配记录](FINGERPRINT.md)
 
 ## Wi-Fi（QCA6490）
 
@@ -34,7 +35,7 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 
 ## 适配状态
 
-状态更新：2026-11-28。
+状态更新：2026-12-01。
 
 | 项目 | 当前状态 |
 | --- | --- |
@@ -57,7 +58,8 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 | USB OTG | 不拔线冷重启支持带 PD 充电的扩展坞（`[host]`/`[sink]`）与 U 盘自动挂载；纯 OTG 反向供电 5.20 V，`[source]`/`[host]` 自动挂载 FAT/NTFS U 盘（直接读取 24.2 MB/s） |
 | 调试与 SSH | USB ACM（`ttyGS0`）用于 initramfs 与早期启动救援；登录后自动切至 CDC NCM + `WINNCM` USB 以太网连接（`usb0` `192.168.42.2/24`）用于 USB SSH；Wi-Fi SSH 已启用并关闭 root 直登 |
 | Steam / Proton | ARM64 客户端运行于官方 `~/.local/share/Steam`，宿主机直跑 `steamrtarm64/steam` 与 `steam-runtime-launcher-service`，`Proton 11.0 (ARM64)` 游戏启动与全屏分辨率切换实测通过 |
-| 尚未适配 | 蜂窝网络、无线充电、蓝牙音频、微距摄像头、屏下指纹与磁盘休眠（hibernation） |
+| 屏下指纹与 TEE | 用户要求暂停；QTEE 初始化、LHBM 补光与 BinderFS 已通过，Android 服务管理环境停在测试服务注册阶段，详见 [指纹适配记录](FINGERPRINT.md) |
+| 尚未适配 | 蜂窝网络、无线充电、蓝牙音频、微距摄像头与磁盘休眠（hibernation） |
 
 内核适配源码和设备树已合并至 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian) `main` 分支（初始合并提交 `f2375f7` 起持续更新），只包含内核源码和设备树，不含构建产物或原厂固件。Debian 用户空间模块、音频拓扑源码、UCM2、`libcamera`/`vkmark`/`gnome-shell`/`libgtop` 补丁、系统规则与启动辅助脚本维护在 [linux-mondrian-debian 仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)。
 
@@ -1721,5 +1723,6 @@ gnome-extensions info mondrian-auto-brightness@ltyliu.top | grep -E '状态|Stat
 
 - [内核仓库 `main`](https://git.ltyliu.top/liu/linux-mondrian/src/branch/main)
 - [Debian 系统模块仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)
+- [指纹适配记录与用户态工具](FINGERPRINT.md)
 - [Mondrian 板级 DTS](https://git.ltyliu.top/liu/linux-mondrian/src/branch/main/arch/arm64/boot/dts/qcom/sm8475-xiaomi-mondrian.dts)
 - [Qualcomm DTS Makefile 注册项](https://git.ltyliu.top/liu/linux-mondrian/src/branch/main/arch/arm64/boot/dts/qcom/Makefile)
