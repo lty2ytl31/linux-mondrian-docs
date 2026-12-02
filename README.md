@@ -48,7 +48,7 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 | CPU 信息 | 已修复 `libgtop` 2.41.3 的 ARM 核心名称识别；GNOME“关于”显示 Cortex-X2、Cortex-A710 × 3、Cortex-A510 × 4 |
 | 按键与休眠 | 音量键、独立 `k60-pon-s2` 禁用 PMK8350 S2 硬复位、短按电源键息屏/亮屏与遵循 GNOME 锁屏设置均已适配；保留 `s2idle` 配置 |
 | Wi-Fi | QCA6490 / ath11k PCIe 已工作；2.4/5 GHz 扫描、5 GHz 双天线连接、DHCP、DNS 与 HTTPS 正常，重启后自动联网 |
-| 蓝牙与手柄 | QCA6490 UART20 已工作，重启后配置本地固定管理地址；内核内建 `UHID`/`HIDRAW`/`JOYDEV`/`UINPUT` 及主流蓝牙/USB 手柄驱动，BLE HOGP 手柄（SDL2/Steam）即连即用 |
+| 蓝牙、蓝牙音频与手柄 | QCA6490 UART20 已工作，重启后配置本地固定管理地址；蓝牙耳机（PipeWire A2DP）连接与播放实测正常；内核内建 `UHID`/`HIDRAW`/`JOYDEV`/`UINPUT` 及主流蓝牙/USB 手柄驱动，BLE HOGP 手柄（SDL2/Steam）即连即用 |
 | 扬声器、听筒与内置双麦 | 双 AW88261 功放（`0x34`/`0x35`）、GPIO52 听筒切换与 WCD9385 内置双模拟麦（底部 `AMIC1` / 顶部 `AMIC5`）均已适配；AudioReach 拓扑与 PipeWire `SplitPCM` UCM2 提供 `Stereo speakers`、`Earpiece` 及互斥单声道 `Mic`/`Mic2` |
 | 摄像头（三摄） | 前置 OV16A1Q、后置主摄 OV64B40（3-trio C-PHY + DW9800V VCM 对比度自动对焦/点击对焦）、后置超广角 OV08D10 均已适配；配合 `libcamera 0.7.1` Adreno `DebayerEGL` GPU 去马赛克、AWB 抑闪与 CDAF 补丁，GNOME「相机」支持三摄切换、点击对焦与零拷贝 GPU 四方向自动旋转 |
 | 闪光灯与手电筒 | PM8350C Flash LED（`/sys/class/leds/white:flash`，500 mA 手电筒 / 1500 mA 闪光）已启用；GNOME 快捷面板提供「手电筒」开关 |
@@ -61,7 +61,7 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 | 调试与 SSH | USB ACM（`ttyGS0`）用于 initramfs 与早期启动救援；登录后自动切至 CDC NCM + `WINNCM` USB 以太网连接（`usb0` `192.168.42.2/24`）用于 USB SSH；Wi-Fi SSH 已启用并关闭 root 直登 |
 | Steam / Proton | ARM64 客户端运行于官方 `~/.local/share/Steam`，宿主机直跑 `steamrtarm64/steam` 与 `steam-runtime-launcher-service`，`Proton 11.0 (ARM64)` 游戏启动与全屏分辨率切换实测通过 |
 | 屏下指纹与 TEE | 用户要求暂停；QTEE 初始化、LHBM 补光与 BinderFS 已通过，Android 服务管理环境停在测试服务注册阶段，详见 [指纹适配记录](FINGERPRINT.md) |
-| 尚未适配 | 蜂窝网络、无线充电、蓝牙音频、微距摄像头与磁盘休眠（hibernation） |
+| 尚未适配 | 蜂窝网络、无线充电、微距摄像头与磁盘休眠（hibernation） |
 
 内核适配源码和设备树已合并至 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian) `main` 分支（初始合并提交 `f2375f7` 起持续更新），只包含内核源码和设备树，不含构建产物或原厂固件。Debian 用户空间模块、音频拓扑源码、UCM2、`libcamera`/`vkmark`/`gnome-shell`/`libgtop` 补丁、系统规则与启动辅助脚本维护在 [linux-mondrian-debian 仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)。
 
