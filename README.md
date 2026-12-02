@@ -35,7 +35,7 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 
 ## 适配状态
 
-状态更新：2026-12-01。
+状态更新：2026-12-02。
 
 | 项目 | 当前状态 |
 | --- | --- |
@@ -48,11 +48,13 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 | CPU 信息 | 已修复 `libgtop` 2.41.3 的 ARM 核心名称识别；GNOME“关于”显示 Cortex-X2、Cortex-A710 × 3、Cortex-A510 × 4 |
 | 按键与休眠 | 音量键、独立 `k60-pon-s2` 禁用 PMK8350 S2 硬复位、短按电源键息屏/亮屏与遵循 GNOME 锁屏设置均已适配；保留 `s2idle` 配置 |
 | Wi-Fi | QCA6490 / ath11k PCIe 已工作；2.4/5 GHz 扫描、5 GHz 双天线连接、DHCP、DNS 与 HTTPS 正常，重启后自动联网 |
-| 蓝牙 | QCA6490 UART20 已工作；扫描、配对、连接及重启后通过本地服务配置固定本地管理地址正常 |
-| 扬声器与听筒 | 双 AW88261 功放（顶部 `0x34` / 底部 `0x35`）与 TLMM GPIO52 模拟开关正常；UCM2 提供 `Stereo speakers` 与 `SplitPCM` 单声道 `Earpiece`，支持桌面热切换与独立音量 |
+| 蓝牙与手柄 | QCA6490 UART20 已工作，重启后配置本地固定管理地址；内核内建 `UHID`/`HIDRAW`/`JOYDEV`/`UINPUT` 及主流蓝牙/USB 手柄驱动，BLE HOGP 手柄（SDL2/Steam）即连即用 |
+| 扬声器、听筒与内置双麦 | 双 AW88261 功放（`0x34`/`0x35`）、GPIO52 听筒切换与 WCD9385 内置双模拟麦（底部 `AMIC1` / 顶部 `AMIC5`）均已适配；AudioReach 拓扑与 PipeWire `SplitPCM` UCM2 提供 `Stereo speakers`、`Earpiece` 及互斥单声道 `Mic`/`Mic2` |
 | 摄像头（三摄） | 前置 OV16A1Q、后置主摄 OV64B40（3-trio C-PHY + DW9800V VCM 对比度自动对焦/点击对焦）、后置超广角 OV08D10 均已适配；配合 `libcamera 0.7.1` Adreno `DebayerEGL` GPU 去马赛克、AWB 抑闪与 CDAF 补丁，GNOME「相机」支持三摄切换、点击对焦与零拷贝 GPU 四方向自动旋转 |
 | 闪光灯与手电筒 | PM8350C Flash LED（`/sys/class/leds/white:flash`，500 mA 手电筒 / 1500 mA 闪光）已启用；GNOME 快捷面板提供「手电筒」开关 |
-| 传感器与自动亮度 | SLPI（`remoteproc_slpi`）+ `hexagonrpcd` + `mondrian-sensor-proxy` 已工作；LSM6DSO 加速度计支持四方向屏幕自动旋转，STK3BCX 环境光传感器驱动 60 Hz 11-bit OLED 丝滑自动亮度并在 GNOME 快捷面板提供「自动亮度」开关 |
+| 传感器、IIO 桥接与自动亮度 | SLPI（`remoteproc_slpi`）+ `hexagonrpcd` + `mondrian-sensor-proxy` + 内建内核 IIO 桥接驱动（`mondrian-slpi-iio`）已工作；支持 LSM6DSO 加速度计/陀螺仪、QMC6308 磁力计/倾斜补偿罗盘与 STK3BCX 60 Hz 11-bit OLED 自动亮度，按需流式喂给 `/dev/iio:device0..3` 且空闲自动休眠；GNOME 快捷面板提供「自动亮度」「自动旋转」「手电筒」开关 |
+| 线性马达 | Qualcomm PM8350B HAP520 HV-Haptics 内建内核驱动（`mondrian-pm8350b-haptics`，171 Hz LRA）已工作，提供标准 Linux Input Force-Feedback（`pm8350b-haptics`，`EV_FF`）与带 10 s 保护上限的 timed sysfs 控制 |
+| 浏览器硬件访问 | Chrome、Chromium 与 Firefox ESR 均已完成配置；Chrome/Chromium 实测通过三摄 PipeWire 采集、内置麦克风、WebBluetooth 及全套 Generic Sensor / DeviceOrientation / DeviceMotion API；Firefox ESR 启用 PipeWire 摄像头与 GeoClue GNSS 定位 |
 | GNSS / GPS | MPSS（`remoteproc_mpss`）+ `rmtfs_mem` + QMI LOC 守护进程已工作，自动注入 UTC 时间与 XTRA3 星历，向 GeoClue 与 `gpsd` 按需输出多星座 1 Hz NMEA |
 | 电池与有线充电 | `qcom_battmgr` 已修正 Mondrian 属性编号与状态通知；不拔线重启即刻显示充电，小米 67 W UVDM 认证后 BQ2597x 2:1 电荷泵已工作（实测 55–57% 电量下电荷泵 32.96 W / 电池净输入 30.04 W）；支持第三方标准 USB-PD PPS 回退；无线充电暂未适配 |
 | USB OTG | 不拔线冷重启支持带 PD 充电的扩展坞（`[host]`/`[sink]`）与 U 盘自动挂载；纯 OTG 反向供电 5.20 V，`[source]`/`[host]` 自动挂载 FAT/NTFS U 盘（直接读取 24.2 MB/s） |
@@ -65,25 +67,38 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 
 ## 新增外设适配要点
 
-### 蓝牙（QCA6490 UART20）
+### 蓝牙（QCA6490 UART20）与游戏手柄
 
-`sm8475-xiaomi-mondrian-wifi.dtsi` 启用 `uart20`（GPIO 76–79）和 `qcom,wcn6855-bt`，复用 WCN6855 PMU 供电序列，内核启用 `BT_LE=y` 与 `BT_HCIUART_QCA`。本机使用设备 `bluetooth_b` 分区固件（留在手机本地，不随源码分发）。因该固件未写入固定公共地址，`linux-mondrian-debian` 中的 `mondrian-bluetooth-address.service` 会在本机首次生成并持久化保存一个随机本地管理地址（`02:...`），在每次重启时配置给控制器。
+- `sm8475-xiaomi-mondrian-wifi.dtsi` 启用 `uart20`（GPIO 76–79）和 `qcom,wcn6855-bt`，复用 WCN6855 PMU 供电序列，内核启用 `BT_LE=y` 与 `BT_HCIUART_QCA`。本机使用设备 `bluetooth_b` 分区固件（留在手机本地，不随源码分发）。因该固件未写入固定公共地址，`linux-mondrian-debian` 中的 `mondrian-bluetooth-address.service` 会在本机首次生成并持久化保存一个随机本地管理地址（`02:...`），在每次重启时配置给控制器。
+- **BLE / USB 游戏手柄**：BlueZ 5.82 对 BLE HID（HOGP，UUID `0x1812`）强制要求 `/dev/uhid`。内核已内建 `CONFIG_UHID`、`CONFIG_HIDRAW`、`CONFIG_HID_BATTERY_STRENGTH`、`CONFIG_HID_PID`、`CONFIG_HID_UNIVERSAL_PIDFF`、`CONFIG_INPUT_JOYDEV`、`CONFIG_INPUT_UINPUT`、`CONFIG_INPUT_FF_MEMLESS`、`CONFIG_INPUT_JOYSTICK` 及主流手柄驱动（Microsoft / PlayStation / Nintendo / Sony / Steam / Logitech / Betop / Stadia / Apple / Xiaomi / XPAD），配合 `linux-mondrian-debian/system/udev/rules.d/60-mondrian-gamepad.rules` 为 `/dev/uinput` 和主流手柄 `/dev/hidraw*` 授予 `uaccess`，SDL2 与 Steam 可自动识别接入。
 
-### 扬声器与听筒（AW88261 + AudioReach）
+### 扬声器、听筒与内置双麦克风（AW88261 + WCD9385 + AudioReach）
 
-- 硬件路径：`0x34` 对应顶部、`0x35` 对应底部两颗 AW88261；TLMM `gpio52` 经 `simple-audio-mux` 控制 `Top Route MUX` 在 `Speaker`（低电平）与 `Earpiece`（高电平）间切换。
-- 驱动修复：`sound/soc/codecs/aw88261.c` 将 `aw88261_start()` 门控至 `dapm_active && stream_active`，在听筒模式下完全关断底部 `0x35`，并在 `Music` / `Receiver` 档案切换时保留 ALSA 音量配置。
-- 拓扑与 UCM2：`linux-mondrian-debian/audio/` 提供 48 kHz、4×32 bit Tertiary TDM（`0x0800101b` 同步参数与本机 ACDB 一致）拓扑源码及 UCM2；扬声器模式使用 −3.0 dB 硬件增益（ALSA `348`），听筒模式使用原厂 `Receiver` 档案 0.0 dB（ALSA `360`）并通过 PipeWire 原生 `SplitPCM` 将双声道混为单声道送入顶部功放。
+- 放音路径：`0x34` 对应顶部、`0x35` 对应底部两颗 AW88261；TLMM `gpio52` 经 `simple-audio-mux` 控制 `Top Route MUX` 在 `Speaker`（低电平）与 `Earpiece`（高电平）间切换。`sound/soc/codecs/aw88261.c` 将 `aw88261_start()` 门控至 `dapm_active && stream_active`，听筒模式下完全关断底部 `0x35` 并保留 ALSA 音量。
+- 录音路径：`sm8475-xiaomi-mondrian-audio.dtsi` 启用 WCD9385 编解码器（`gpio43` 复位，`micbias1..4 = 2750 mV`）、`&vamacro`、`&swr1`/`&swr2`、`&tx_swr_active`（`drive-strength = <4>`）及 `wcd-capture-dai-link`（`TX_CODEC_DMA_TX_3` → `MultiMedia2 Capture`）。两颗内置麦分别为底部主麦 `AMIC1`→`ADC1`→`SWR_MIC0`（`Mic` / Internal Microphone）和顶部副麦 `AMIC5`→`ADC4`→`SWR_MIC1`（`Mic2` / Top Microphone）。
+- 拓扑与 UCM2：`linux-mondrian-debian/audio/` 提供 48 kHz 放音（4×32 bit Tertiary TDM，`0x0800101b` 同步参数与本机 ACDB 一致）及 `MultiMedia2` / `TX_CODEC_DMA_TX_3` 录音拓扑源码与 UCM2。扬声器 −3.0 dB（ALSA `348`）、听筒 0.0 dB（ALSA `360` + PipeWire `SplitPCM` 单声道混音）；双麦因 `q6apm-dai` 最少 2 声道及当前 SWR2 Master Port 1 共用，通过 `ConflictingDevice` 互斥切换并经 PipeWire `SplitPCM` 输出标准 48 kHz 单声道输入。
 
 ### 摄像头（OV16A1Q 前摄 + OV64B40 主摄 + OV08D10 超广角）
 
 - 硬件与内核：`drivers/regulator/wl2866d-regulator.c` 驱动 I2C5 `0x28` 相机 PMIC；`drivers/media/i2c/ov16a1q.c` 驱动前摄 OV16A1Q（`cci0_i2c0 0x10`，`msm_csiphy4`）；`drivers/media/i2c/ov08d10.c` 补齐 Mondrian 芯片 ID `0x5647` 与 fwnode 方向属性驱动后置超广角（`cci0_i2c0 0x36`）；`drivers/media/i2c/ov64b40.c` 驱动后置 64 MP 主摄（`cci0_i2c1 0x10`，3-trio C-PHY 经 `msm_csiphy2` 输出 4624×3472 RAW10 @ 30 fps）及伴生 DW9800V VCM 马达（`0x0c`，通过 `V4L2_CID_FOCUS_ABSOLUTE` 控制）。`drivers/media/platform/qcom/camss/` 补齐 SM8450/SM8475 D-PHY 与 C-PHY 资源、复位释放顺序与中断屏蔽；`drivers/clk/qcom/camcc-sm8450.c` 启用共享时钟与 GDSC 保持位消除反复开关流卡死。
 - 用户空间：`linux-mondrian-debian/camera/` 提供 `ov16a1q.yaml`、`ov64b40.yaml` 调优文件以及 `libcamera 0.7.1-1~bpo13+1+mondrian3` 补丁（Adreno 725 OpenGL ES 3.2 `DebayerEGL`、AWB 瞬态抑闪、传感器辅助类与 8×8 梯度网格 SoftISP CDAF 自动对焦）；`mondrian-snapshot-af.c` 为 GNOME「相机」（`snapshot 48`）提供主摄点击对焦环及基于 GTK4 `GdkPaintable` 代理的零拷贝 GPU 四方向自动旋转（拍照与录像分别通过 `camerabin` 的 `image-filter` / `video-filter` 旋转）；`system/wireplumber/` 区分主摄与超广角显示名称。
 
-### SLPI 传感器、自动亮度与闪光灯
+### SLPI 传感器、IIO 桥接、自动亮度与闪光灯
 
-- 内核与固件：`sm8475-xiaomi-mondrian.dts` 启用 `remoteproc_slpi`（`qcom/mondrian/slpi.mdt`）和 `pm8350c_flash`（`led-sources = <1>`，手电筒上限 500 mA、闪光上限 1500 mA / 1280 ms）。SLPI 固件、FastRPC 库与本机传感器注册表留在手机本地，不随源码分发。
-- 用户空间：`linux-mondrian-debian/sensors/` 提供直连 SLPI QMI SSC（QRTR 服务 `400`）的 `mondrian-sensor-proxy.py`（实现标准 `net.hadess.SensorProxy` 与 `top.mondrian.AutoBrightness`，驱动 LSM6DSO 四方向屏幕自动旋转及 STK3BCX 60 Hz 11-bit OLED 对数曲线丝滑自动亮度）、`/sys/class/leds/white:flash` udev 权限规则，以及带「自动亮度」「手电筒」快捷开关的 GNOME Shell 48 扩展。
+- 内核与固件：`sm8475-xiaomi-mondrian.dts` 启用 `remoteproc_slpi`（`qcom/mondrian/slpi.mdt`）、`slpi-iio-bridge`（`xiaomi,mondrian-slpi-iio`）与 `pm8350c_flash`（`led-sources = <1>`，手电筒上限 500 mA、闪光上限 1500 mA / 1280 ms）。内建驱动 `drivers/iio/common/mondrian-slpi-iio.c`（`CONFIG_IIO_MONDRIAN_SLPI_BRIDGE=y`）注册 4 个带 KFIFO 缓冲的标准 IIO 设备（`/dev/iio:device0..3`：`mondrian-accel`、`mondrian-gyro`、`mondrian-mag`、`mondrian-als`）及按需控制节点 `/dev/mondrian-slpi-iio`，空闲 2.5 秒自动关闭流实现零空闲功耗。SLPI 固件、FastRPC 库与本机传感器注册表留在手机本地，不随源码分发。
+- 用户空间：`linux-mondrian-debian/sensors/` 提供直连 SLPI QMI SSC（QRTR 服务 `400`）的 `mondrian-sensor-proxy.py`，采样 LSM6DSO 加速度/陀螺仪、QMC6308 磁力计与 STK3BCX 环境光：提供标准 `net.hadess.SensorProxy`（含 `HasCompass=true` 倾斜补偿罗盘）与 `top.mondrian.AutoBrightness`，按需喂给 `/dev/mondrian-slpi-iio`（轴向与单位匹配 W3C / Chromium IIO 规范），驱动 60 Hz 11-bit OLED 对数曲线丝滑自动亮度；配套 `60-mondrian-sensors.rules`、`90-mondrian-flash.rules` 及带「自动亮度」「自动旋转」「手电筒」快捷开关的 GNOME Shell 48 扩展。
+
+### 线性马达（PM8350B HAP520 HV-Haptics）
+
+- 硬件与内核：Redmi K60 使用高通 PM8350B SPMI（`0-03`）上的 `HAP520` HV-Haptics 外设（`0xf000` CFG、`0xf100` PTN、`0xf200` HBOOST），LRA 谐振周期约 `5850 us`（~171 Hz），原厂 `vmax = 1250 mV`。`sm8475-xiaomi-mondrian.dts` 在 `&pm8350b` 下添加 `pm8350b_haptics: haptics@f000`，内建驱动 `drivers/input/misc/mondrian-pm8350b-haptics.c`（`CONFIG_INPUT_MONDRIAN_PM8350B_HAPTICS=y`）导出标准 Linux Input Force-Feedback 设备 `pm8350b-haptics`（`EV_FF`：`FF_RUMBLE`/`FF_CONSTANT`/`FF_PERIODIC`）以及带 10 s 保护看门狗的 sysfs 接口（`duration_ms`、`amplitude`、`vmax_mv`、`fault_status`）。
+- 权限规则：`linux-mondrian-debian/system/udev/rules.d/60-mondrian-haptics.rules` 为当前桌面用户授予 `pm8350b-haptics` 事件节点 `uaccess` 权限。
+
+### 浏览器硬件访问（Chrome / Chromium / Firefox ESR）
+
+- `linux-mondrian-debian/browser/` 提供三套浏览器的系统级硬件配置：
+  - **Chromium**（`/etc/chromium.d/mondrian-hardware`）与 **Google Chrome**（`/usr/local/bin/google-chrome-stable` 包装脚本 + 用户 `.desktop` 覆盖）：统一开启 `--enable-features=WebRtcPipeWireCamera,WebBluetooth,GenericSensorExtraClasses`，使浏览器绕开无法直接消费的原始 CAMSS V4L2 节点转而使用 PipeWire 三摄，并开启 WebBluetooth 及基于 `mondrian-slpi-iio` 的加速度计、陀螺仪、磁力计、环境光与姿态传感器 API。
+  - **Firefox ESR**（`/etc/firefox-esr/mondrian-hardware.js`）：开启 `media.webrtc.camera.allow-pipewire = true`（调用 PipeWire 三摄）与 `geo.provider.use_geoclue = true`（替代已下线的 Mozilla 位置服务，接入本地 GeoClue / GNSS 守护进程）。
+  - 已知上游限制：桌面 Linux 浏览器的 `navigator.vibrate()` 均为空实现，Chrome/Chromium Linux 端无内置 GeoClue 后端。
 
 ### GNSS / GPS 定位（MPSS QMI LOC）
 
@@ -310,8 +325,9 @@ CONFIG_BT_HCIUART=m
 CONFIG_BT_HCIUART_QCA=y
 CONFIG_SERIAL_QCOM_GENI=y
 
-# 5. 音频（AW88261 双扬声器 + 听筒）
+# 5. 音频（AW88261 双扬声器 + 听筒 + WCD9385 双麦）
 CONFIG_SND_SOC_AW88261=m
+CONFIG_SND_SOC_WCD938X=m
 CONFIG_SND_SOC_SIMPLE_MUX=m
 CONFIG_SND_SOC_SC8280XP=m
 CONFIG_QCOM_Q6V5_PAS=m
@@ -326,9 +342,14 @@ CONFIG_VIDEO_QCOM_CAMSS=m
 CONFIG_SM_CAMCC_8450=m
 CONFIG_DMABUF_HEAPS_SYSTEM=m
 
-# 7. SLPI 传感器、GNSS 与 PM8350C 闪光灯
+# 7. SLPI 传感器、IIO 桥接、PM8350B 线性马达、GNSS 与 PM8350C 闪光灯
 CONFIG_QCOM_RMTFS_MEM=m
 CONFIG_QCOM_FASTRPC=m
+CONFIG_IIO_BUFFER=y
+CONFIG_IIO_KFIFO_BUF=y
+CONFIG_IIO_MONDRIAN_SLPI_BRIDGE=y
+CONFIG_INPUT_FF_MEMLESS=y
+CONFIG_INPUT_MONDRIAN_PM8350B_HAPTICS=y
 CONFIG_LEDS_QCOM_FLASH=m
 CONFIG_LEDS_CLASS_FLASH=m
 
@@ -336,6 +357,39 @@ CONFIG_LEDS_CLASS_FLASH=m
 CONFIG_BATTERY_QCOM_BATTMGR=m
 CONFIG_TYPEC_UCSI=m
 CONFIG_UCSI_PMIC_GLINK=m
+
+# 9. 蓝牙 / USB 游戏手柄（BLE HOGP 依赖 UHID）
+CONFIG_UHID=y
+CONFIG_HIDRAW=y
+CONFIG_HID_BATTERY_STRENGTH=y
+CONFIG_HID_PID=y
+CONFIG_HID_UNIVERSAL_PIDFF=y
+CONFIG_INPUT_JOYDEV=y
+CONFIG_INPUT_UINPUT=y
+CONFIG_INPUT_JOYSTICK=y
+CONFIG_LEDS_CLASS_MULTICOLOR=y
+CONFIG_HID_MICROSOFT=y
+CONFIG_HID_PLAYSTATION=y
+CONFIG_PLAYSTATION_FF=y
+CONFIG_HID_NINTENDO=y
+CONFIG_NINTENDO_FF=y
+CONFIG_HID_SONY=y
+CONFIG_SONY_FF=y
+CONFIG_HID_STEAM=y
+CONFIG_STEAM_FF=y
+CONFIG_HID_LOGITECH=y
+CONFIG_HID_LOGITECH_DJ=y
+CONFIG_HID_LOGITECH_HIDPP=y
+CONFIG_LOGITECH_FF=y
+CONFIG_HID_BETOP_FF=y
+CONFIG_HID_GOOGLE_STADIA_FF=y
+CONFIG_HID_APPLE=y
+CONFIG_HID_XIAOMI=y
+CONFIG_JOYSTICK_XPAD=y
+CONFIG_JOYSTICK_XPAD_FF=y
+CONFIG_JOYSTICK_XPAD_LEDS=y
+CONFIG_HID_NVIDIA_SHIELD=m
+CONFIG_NVIDIA_SHIELD_FF=y
 EOF
 
 # 使用内核自带脚本合并配置片段
@@ -1458,13 +1512,13 @@ sudo chroot "$ROOTFS_DIR" depmod -a "$KERNELRELEASE"
 **`【宿主机】`**（直接向 `$ROOTFS_DIR` 安装文件）
 
 ```sh
-# 1. 系统模块加载顺序、udev 规则与 WirePlumber 相机命名
+# 1. 系统模块加载顺序、udev 规则（dma_heap/手柄/IIO 传感器/PM8350B 马达）与 WirePlumber 相机命名
 sudo install -D -m 0644 "$DEBIAN_REPO"/system/modules-load.d/*.conf \
   -t "$ROOTFS_DIR/etc/modules-load.d/"
 sudo install -D -m 0644 "$DEBIAN_REPO/system/modprobe.d/mondrian-audio.conf" \
   "$ROOTFS_DIR/etc/modprobe.d/mondrian-audio.conf"
-sudo install -D -m 0644 "$DEBIAN_REPO/system/udev/rules.d/60-dma-heap.rules" \
-  "$ROOTFS_DIR/etc/udev/rules.d/60-dma-heap.rules"
+sudo install -D -m 0644 "$DEBIAN_REPO"/system/udev/rules.d/*.rules \
+  -t "$ROOTFS_DIR/etc/udev/rules.d/"
 sudo install -D -m 0644 \
   "$DEBIAN_REPO/system/wireplumber/wireplumber.conf.d/92-mondrian-camera-names.conf" \
   "$ROOTFS_DIR/etc/wireplumber/wireplumber.conf.d/92-mondrian-camera-names.conf"
@@ -1527,9 +1581,9 @@ exec /usr/bin/snapshot "$@"
 EOF
 sudo chmod 0755 "$ROOTFS_DIR/usr/local/bin/snapshot"
 
-# 5. SLPI 传感器代理、60 Hz 自动亮度、PM8350C 闪光灯 udev 规则与 GNOME Shell 扩展
+# 5. SLPI 传感器代理、IIO 桥接、60 Hz 自动亮度、PM8350C 闪光灯 udev 规则与 GNOME Shell 扩展
 sudo install -D -m 0755 "$DEBIAN_REPO/sensors/mondrian-sensor-proxy.py" \
-  "$ROOTFS_DIR/usr/local/libexec/mondrian-sensor-proxy.py"
+  "$ROOTFS_DIR/usr/local/bin/mondrian-sensor-proxy.py"
 sudo install -D -m 0644 "$DEBIAN_REPO/sensors/mondrian-sensor-proxy.service" \
   "$ROOTFS_DIR/etc/systemd/system/mondrian-sensor-proxy.service"
 sudo install -D -m 0644 "$DEBIAN_REPO/sensors/top.mondrian.AutoBrightness.conf" \
@@ -1551,6 +1605,15 @@ sudo install -D -m 0644 "$DEBIAN_REPO/gps/50-mondrian-gnss.conf" \
   "$ROOTFS_DIR/etc/geoclue/conf.d/50-mondrian-gnss.conf"
 sudo install -D -m 0644 "$DEBIAN_REPO/gps/mondrian-gps.conf" \
   "$ROOTFS_DIR/etc/modules-load.d/mondrian-gps.conf"
+
+# 7. 浏览器硬件访问配置（Chromium / Google Chrome / Firefox ESR）
+sudo install -D -m 0644 "$DEBIAN_REPO/browser/chromium-mondrian-hardware" \
+  "$ROOTFS_DIR/etc/chromium.d/mondrian-hardware"
+sudo install -D -m 0644 "$DEBIAN_REPO/browser/firefox-mondrian-hardware.js" \
+  "$ROOTFS_DIR/etc/firefox-esr/mondrian-hardware.js"
+sudo install -D -m 0755 "$DEBIAN_REPO/browser/google-chrome-stable" \
+  "$ROOTFS_DIR/usr/local/bin/google-chrome-stable"
+sudo ln -sf google-chrome-stable "$ROOTFS_DIR/usr/local/bin/google-chrome"
 ```
 
 #### 3.4 在 chroot 中安装运行包、本地定制 `.deb` 与配置服务
@@ -1694,9 +1757,11 @@ df -h / /home
 # 2. 关键服务状态
 systemctl is-active gdm3 NetworkManager ssh hexagonrpcd mondrian-sensor-proxy mondrian-gnss
 
-# 3. 硬件接口抽检（远程处理器、三摄、闪光灯、蓝牙、音频）
+# 3. 硬件接口抽检（远程处理器、三摄、闪光灯、IIO 传感器、线性马达、音频与双麦）
 grep -H . /sys/class/remoteproc/remoteproc*/{name,state}
-ls -l /dev/media0 /sys/class/leds/white:flash/brightness /dev/dma_heap/system
+grep -H . /sys/bus/iio/devices/iio:device*/name
+ls -l /dev/media0 /dev/iio:device* /dev/uhid /sys/class/leds/white:flash/brightness /dev/dma_heap/system
+arecord -l && aplay -l
 wpctl status | head -n 45
 
 # 4. 桌面会话下启用自动亮度/手电筒快捷开关扩展
