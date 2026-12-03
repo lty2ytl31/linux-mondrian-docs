@@ -50,18 +50,18 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 | Wi-Fi | QCA6490 / ath11k PCIe 已工作；2.4/5 GHz 扫描、5 GHz 双天线连接、DHCP、DNS 与 HTTPS 正常，重启后自动联网 |
 | 蓝牙、蓝牙音频与手柄 | QCA6490 UART20 已工作，重启后配置本地固定管理地址；蓝牙耳机（PipeWire A2DP）连接与播放实测正常；内核内建 `UHID`/`HIDRAW`/`JOYDEV`/`UINPUT` 及主流蓝牙/USB 手柄驱动，BLE HOGP 手柄（SDL2/Steam）即连即用 |
 | 扬声器、听筒与内置双麦 | 双 AW88261 功放（`0x34`/`0x35`）、GPIO52 听筒切换与 WCD9385 内置双模拟麦（底部 `AMIC1` / 顶部 `AMIC5`）均已适配；AudioReach 拓扑与 PipeWire `SplitPCM` UCM2 提供 `Stereo speakers`、`Earpiece` 及互斥单声道 `Mic`/`Mic2` |
-| 摄像头（三摄） | 前置 OV16A1Q、后置主摄 OV64B40（3-trio C-PHY + DW9800V VCM 对比度自动对焦/点击对焦）、后置超广角 OV08D10 均已适配；配合 `libcamera 0.7.1` Adreno `DebayerEGL` GPU 去马赛克、AWB 抑闪与 CDAF 补丁，GNOME「相机」支持三摄切换、点击对焦与零拷贝 GPU 四方向自动旋转 |
+| 摄像头（四摄） | 前置 OV16A1Q、后置主摄 OV64B40（3-trio C-PHY + DW9800V VCM 对比度自动对焦/点击对焦）、后置超广角 OV08D10 与后置微距 OV02B10（1-lane D-PHY，1600×1200 RAW10 @ 30 fps）均已适配；配合 `libcamera 0.7.1` Adreno `DebayerEGL` GPU 去马赛克、AWB 抑闪与 CDAF 补丁，GNOME「相机」与 PipeWire 支持四摄切换、点击对焦与零拷贝 GPU 四方向自动旋转 |
 | 闪光灯与手电筒 | PM8350C Flash LED（`/sys/class/leds/white:flash`，500 mA 手电筒 / 1500 mA 闪光）已启用；GNOME 快捷面板提供「手电筒」开关 |
 | 传感器、IIO 桥接与自动亮度 | SLPI（`remoteproc_slpi`）+ `hexagonrpcd` + `mondrian-sensor-proxy` + 内建内核 IIO 桥接驱动（`mondrian-slpi-iio`）已工作；支持 LSM6DSO 加速度计/陀螺仪、QMC6308 磁力计/倾斜补偿罗盘与 STK3BCX 60 Hz 11-bit OLED 自动亮度，按需流式喂给 `/dev/iio:device0..3` 且空闲自动休眠；GNOME 快捷面板提供「自动亮度」「自动旋转」「手电筒」开关 |
 | 线性马达 | Qualcomm PM8350B HAP520 HV-Haptics 内建内核驱动（`mondrian-pm8350b-haptics`，171 Hz LRA）已工作，提供标准 Linux Input Force-Feedback（`pm8350b-haptics`，`EV_FF`）与带 10 s 保护上限的 timed sysfs 控制 |
-| 浏览器硬件访问 | Chrome、Chromium 与 Firefox ESR 均已完成配置；Chrome/Chromium 实测通过三摄 PipeWire 采集、内置麦克风、WebBluetooth 及全套 Generic Sensor / DeviceOrientation / DeviceMotion API；Firefox ESR 启用 PipeWire 摄像头与 GeoClue GNSS 定位 |
+| 浏览器硬件访问 | Chrome、Chromium 与 Firefox ESR 均已完成配置；Chrome/Chromium 实测通过 PipeWire 摄像头采集、内置麦克风、WebBluetooth 及全套 Generic Sensor / DeviceOrientation / DeviceMotion API；Firefox ESR 启用 PipeWire 摄像头与 GeoClue GNSS 定位 |
 | GNSS / GPS | MPSS（`remoteproc_mpss`）+ `rmtfs_mem` + QMI LOC 守护进程已工作，自动注入 UTC 时间与 XTRA3 星历，向 GeoClue 与 `gpsd` 按需输出多星座 1 Hz NMEA |
 | 电池与有线充电 | `qcom_battmgr` 已修正 Mondrian 属性编号与状态通知；不拔线重启即刻显示充电，小米 67 W UVDM 认证后 BQ2597x 2:1 电荷泵已工作（实测 55–57% 电量下电荷泵 32.96 W / 电池净输入 30.04 W）；支持第三方标准 USB-PD PPS 回退；无线充电暂未适配 |
 | USB OTG | 不拔线冷重启支持带 PD 充电的扩展坞（`[host]`/`[sink]`）与 U 盘自动挂载；纯 OTG 反向供电 5.20 V，`[source]`/`[host]` 自动挂载 FAT/NTFS U 盘（直接读取 24.2 MB/s） |
 | 调试与 SSH | USB ACM（`ttyGS0`）用于 initramfs 与早期启动救援；登录后自动切至 CDC NCM + `WINNCM` USB 以太网连接（`usb0` `192.168.42.2/24`）用于 USB SSH；Wi-Fi SSH 已启用并关闭 root 直登 |
 | Steam / Proton | ARM64 客户端运行于官方 `~/.local/share/Steam`，宿主机直跑 `steamrtarm64/steam` 与 `steam-runtime-launcher-service`，`Proton 11.0 (ARM64)` 游戏启动与全屏分辨率切换实测通过 |
 | 屏下指纹与 TEE | 用户要求暂停；QTEE 初始化、LHBM 补光与 BinderFS 已通过，Android 服务管理环境停在测试服务注册阶段，详见 [指纹适配记录](FINGERPRINT.md) |
-| 尚未适配 | 蜂窝网络、无线充电、微距摄像头与磁盘休眠（hibernation） |
+| 尚未适配 | 蜂窝网络、无线充电与磁盘休眠（hibernation，已暂停） |
 
 内核适配源码和设备树已合并至 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian) `main` 分支（初始合并提交 `f2375f7` 起持续更新），只包含内核源码和设备树，不含构建产物或原厂固件。Debian 用户空间模块、音频拓扑源码、UCM2、`libcamera`/`vkmark`/`gnome-shell`/`libgtop` 补丁、系统规则与启动辅助脚本维护在 [linux-mondrian-debian 仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)。
 
@@ -78,10 +78,10 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 - 录音路径：`sm8475-xiaomi-mondrian-audio.dtsi` 启用 WCD9385 编解码器（`gpio43` 复位，`micbias1..4 = 2750 mV`）、`&vamacro`、`&swr1`/`&swr2`、`&tx_swr_active`（`drive-strength = <4>`）及 `wcd-capture-dai-link`（`TX_CODEC_DMA_TX_3` → `MultiMedia2 Capture`）。两颗内置麦分别为底部主麦 `AMIC1`→`ADC1`→`SWR_MIC0`（`Mic` / Internal Microphone）和顶部副麦 `AMIC5`→`ADC4`→`SWR_MIC1`（`Mic2` / Top Microphone）。
 - 拓扑与 UCM2：`linux-mondrian-debian/audio/` 提供 48 kHz 放音（4×32 bit Tertiary TDM，`0x0800101b` 同步参数与本机 ACDB 一致）及 `MultiMedia2` / `TX_CODEC_DMA_TX_3` 录音拓扑源码与 UCM2。扬声器 −3.0 dB（ALSA `348`）、听筒 0.0 dB（ALSA `360` + PipeWire `SplitPCM` 单声道混音）；双麦因 `q6apm-dai` 最少 2 声道及当前 SWR2 Master Port 1 共用，通过 `ConflictingDevice` 互斥切换并经 PipeWire `SplitPCM` 输出标准 48 kHz 单声道输入。
 
-### 摄像头（OV16A1Q 前摄 + OV64B40 主摄 + OV08D10 超广角）
+### 摄像头（OV16A1Q 前摄 + OV64B40 主摄 + OV08D10 超广角 + OV02B10 微距）
 
-- 硬件与内核：`drivers/regulator/wl2866d-regulator.c` 驱动 I2C5 `0x28` 相机 PMIC；`drivers/media/i2c/ov16a1q.c` 驱动前摄 OV16A1Q（`cci0_i2c0 0x10`，`msm_csiphy4`）；`drivers/media/i2c/ov08d10.c` 补齐 Mondrian 芯片 ID `0x5647` 与 fwnode 方向属性驱动后置超广角（`cci0_i2c0 0x36`）；`drivers/media/i2c/ov64b40.c` 驱动后置 64 MP 主摄（`cci0_i2c1 0x10`，3-trio C-PHY 经 `msm_csiphy2` 输出 4624×3472 RAW10 @ 30 fps）及伴生 DW9800V VCM 马达（`0x0c`，通过 `V4L2_CID_FOCUS_ABSOLUTE` 控制）。`drivers/media/platform/qcom/camss/` 补齐 SM8450/SM8475 D-PHY 与 C-PHY 资源、复位释放顺序与中断屏蔽；`drivers/clk/qcom/camcc-sm8450.c` 启用共享时钟与 GDSC 保持位消除反复开关流卡死。
-- 用户空间：`linux-mondrian-debian/camera/` 提供 `ov16a1q.yaml`、`ov64b40.yaml` 调优文件以及 `libcamera 0.7.1-1~bpo13+1+mondrian3` 补丁（Adreno 725 OpenGL ES 3.2 `DebayerEGL`、AWB 瞬态抑闪、传感器辅助类与 8×8 梯度网格 SoftISP CDAF 自动对焦）；`mondrian-snapshot-af.c` 为 GNOME「相机」（`snapshot 48`）提供主摄点击对焦环及基于 GTK4 `GdkPaintable` 代理的零拷贝 GPU 四方向自动旋转（拍照与录像分别通过 `camerabin` 的 `image-filter` / `video-filter` 旋转）；`system/wireplumber/` 区分主摄与超广角显示名称。
+- 硬件与内核：`drivers/regulator/wl2866d-regulator.c` 驱动 I2C5 `0x28` 相机 PMIC；`drivers/media/i2c/ov16a1q.c` 驱动前摄 OV16A1Q（`cci0_i2c0 0x10`，`msm_csiphy4`）；`drivers/media/i2c/ov08d10.c` 补齐 Mondrian 芯片 ID `0x5647` 与 fwnode 方向属性驱动后置超广角（`cci0_i2c0 0x36`）；`drivers/media/i2c/ov64b40.c` 驱动后置 64 MP 主摄（`cci0_i2c1 0x10`，3-trio C-PHY 经 `msm_csiphy2` 输出 4624×3472 RAW10 @ 30 fps）及伴生 DW9800V VCM 马达（`0x0c`，通过 `V4L2_CID_FOCUS_ABSOLUTE` 控制）；`drivers/media/i2c/ov02b10.c` 驱动后置微距 OV02B10（`cci1_i2c0 0x3c`，1-lane D-PHY 经 `msm_csiphy0` 输出 1600×1200 RAW10 @ 30 fps，IOVDD 由 `pm8350c_l1` 供电，本机初始化序列固件留在本地）。`drivers/media/platform/qcom/camss/` 补齐 SM8450/SM8475 D-PHY 与 C-PHY 资源、复位释放顺序，并在 `camss-csiphy-3ph-1-0.c` 的 `csiphy_reset()` 后与 `csiphy_lanes_enable()` 前屏蔽 `COMMON_CTRL11..21` 错误中断掩码（消除 CSIPHY0 中断风暴）；`drivers/clk/qcom/camcc-sm8450.c` 启用共享时钟与 GDSC 保持位消除反复开关流卡死。
+- 用户空间：`linux-mondrian-debian/camera/` 提供 `ov16a1q.yaml`、`ov64b40.yaml`、`ov02b10.yaml` 调优文件以及 `libcamera 0.7.1-1~bpo13+1+mondrian4` 补丁（Adreno 725 OpenGL ES 3.2 `DebayerEGL`、AWB 瞬态抑闪、四摄传感器辅助类与 8×8 梯度网格 SoftISP CDAF 自动对焦）；`mondrian-snapshot-af.c` 为 GNOME「相机」（`snapshot 48`）提供主摄点击对焦环及基于 GTK4 `GdkPaintable` 代理的零拷贝 GPU 四方向自动旋转（拍照与录像分别通过 `camerabin` 的 `image-filter` / `video-filter` 旋转）；`system/wireplumber/` 区分前摄、主摄、超广角与微距显示名称。
 
 ### SLPI 传感器、IIO 桥接、自动亮度与闪光灯
 
@@ -333,11 +333,12 @@ CONFIG_SND_SOC_SC8280XP=m
 CONFIG_QCOM_Q6V5_PAS=m
 CONFIG_QCOM_PD_MAPPER=m
 
-# 6. 三摄（OV16A1Q / OV64B40 / OV08D10 + WL2866D + CAMSS）
+# 6. 四摄（OV16A1Q / OV64B40 / OV08D10 / OV02B10 + WL2866D + CAMSS）
 CONFIG_REGULATOR_WL2866D=m
 CONFIG_VIDEO_OV16A1Q=m
 CONFIG_VIDEO_OV64B40=m
 CONFIG_VIDEO_OV08D10=m
+CONFIG_VIDEO_OV02B10=m
 CONFIG_VIDEO_QCOM_CAMSS=m
 CONFIG_SM_CAMCC_8450=m
 CONFIG_DMABUF_HEAPS_SYSTEM=m
@@ -763,7 +764,7 @@ git clone https://git.ltyliu.top/liu/linux-mondrian-debian.git "$DEBIAN_REPO"
 cd "$DEBIAN_REPO"
 ```
 
-1. **构建并安装 `libcamera` 补丁包（AWB 抑闪 + OV16A1Q/OV64B40 + SoftISP CDAF 自动对焦）**（详见 `camera/libcamera/README.md`）：
+1. **构建并安装 `libcamera` 补丁包（AWB 抑闪 + OV16A1Q/OV64B40/OV02B10 + SoftISP CDAF 自动对焦）**（详见 `camera/libcamera/README.md`）：
 
 ```sh
 mkdir -p "$HOME/build-libcamera" && cd "$HOME/build-libcamera"
@@ -786,6 +787,7 @@ python3 "$DEBIAN_REPO/camera/libcamera/repack.py" \
   --stage ./stage \
   --tuning "$DEBIAN_REPO/camera/ov16a1q.yaml" \
   --tuning "$DEBIAN_REPO/camera/ov64b40.yaml" \
+  --tuning "$DEBIAN_REPO/camera/ov02b10.yaml" \
   --out-dir ../debs
 
 sudo apt-get install -y ../debs/libcamera0.7_*+mondrian*_arm64.deb ../debs/libcamera-ipa_*+mondrian*_arm64.deb
@@ -934,7 +936,7 @@ sudo apt-get install -y --no-download --no-install-recommends \
 | --- | --- | --- |
 | Debian APT 源配置 | `/etc/apt/sources.list.d/debian.sources` | 目标机系统级 APT 配置 |
 | 本地 `.deb` 仓库索引 | `$LOCAL_APT_DIR/Packages.gz` | 供 `mondrian-local.sources` 检索 |
-| `libcamera` 定制包 | `debs/libcamera0.7_*+mondrian*_arm64.deb`、`libcamera-ipa_*+mondrian*_arm64.deb` | `0.7.1-1~bpo13+1+mondrian3` |
+| `libcamera` 定制包 | `debs/libcamera0.7_*+mondrian*_arm64.deb`、`libcamera-ipa_*+mondrian*_arm64.deb` | `0.7.1-1~bpo13+1+mondrian4` |
 | `libgtop` 定制包 | `out/cpu-info/libgtop-2.0-11_*+mondrian*_arm64.deb` | `2.41.3-1+mondrian1` |
 | `vkmark` 定制包 | `debs/vkmark_*+mondrian*_arm64.deb` | `2025.01-1+mondrian2` |
 | 相机对焦/旋转预加载库 | `/usr/local/lib/mondrian/libmondrian-snapshot-af.so` | 由 `/usr/local/bin/snapshot` 加载 |
@@ -1568,6 +1570,8 @@ sudo install -D -m 0644 "$DEBIAN_REPO/camera/ov16a1q.yaml" \
   "$ROOTFS_DIR/usr/share/libcamera/ipa/simple/ov16a1q.yaml"
 sudo install -D -m 0644 "$DEBIAN_REPO/camera/ov64b40.yaml" \
   "$ROOTFS_DIR/usr/share/libcamera/ipa/simple/ov64b40.yaml"
+sudo install -D -m 0644 "$DEBIAN_REPO/camera/ov02b10.yaml" \
+  "$ROOTFS_DIR/usr/share/libcamera/ipa/simple/ov02b10.yaml"
 
 "${CROSS_COMPILE}gcc" -O2 -Wall -Wextra -shared -fPIC \
   -o "$WORKSPACE/out/libmondrian-snapshot-af.so" \
@@ -1674,7 +1678,7 @@ sudo chroot "$ROOTFS_DIR" systemctl enable \
 ```sh
 # GPU、Wi-Fi、蓝牙、音频、相机模式、Modem、SLPI 等本机原厂固件目录示意
 # /lib/firmware/qcom/{a730_sqe.fw,gmu_gen70000.bin}
-# /lib/firmware/qcom/mondrian/{a730_zap.*,adsp.*,modem.*,slpi.*,ov64b40-4624x3472.bin,...}
+# /lib/firmware/qcom/mondrian/{a730_zap.*,adsp.*,modem.*,slpi.*,ov64b40-4624x3472.bin,ov02b10-1600x1200.bin,...}
 # /lib/firmware/ath11k/WCN6855/hw2.1/{amss.bin,m3.bin,board-2.bin}
 # /var/lib/mondrian-sensors/{dsp/sdsp,sensors/config,sensors/registry,socinfo}
 if [ -d "$LOCAL_FW_DIR/lib/firmware" ]; then
