@@ -34,7 +34,7 @@
 ## 2026-12-05 直接启动与第一阶段适配
 
 - 直接启动版 `deploy/direct-v1/userdata-armada-direct.img` 已完整刷入 `userdata`：17/17 sparse 段全部成功。实际根文件系统为 `@root`，沿用 UUID `e6cdcbf4-db91-46ca-bdf7-74ec5b262de7`，已扩展至 462 GiB。
-- 当前 `boot_b` 为 `deploy/camera-rotation-v2/mondrian-armada-camera.img`：包含此前正常启动镜像、initramfs、DTB、nftables/NAT、FEX GuestOS、u_serial 释放修复和四摄方向配置，内核发布名 `7.3.4-k60-full-00023-g9a9e1fdbaf71-dirty`。正常启动 init 仍负责屏蔽 USB NCM 抢占并直接启动 ArmadaOS systemd。
+- 当前 `boot_b` 为 `deploy/waydroid-psi-v1/mondrian-armada-waydroid-psi.img`：沿用四摄版本的 initramfs、DTB、启动参数、nftables/NAT、FEX GuestOS、u_serial 释放修复和四摄方向配置，新增 `CONFIG_PSI=y` 且默认启用，供 Android `lmkd` 使用。内核发布名保持 `7.3.4-k60-full-00023-g9a9e1fdbaf71-dirty`，配套模块已安装。正常启动 init 仍负责屏蔽 USB NCM 抢占并直接启动 ArmadaOS systemd。
 - ArmadaOS Freedom `20261201.06d4485` 已进入 Game Mode，Steam ARM64、Gamescope 与 XWayland 正常。修正 `device-env` 对原厂型号 `Mondrian based on Qualcomm Technologies, Inc SM8475` 的匹配后，Game Mode 使用 `right` 方向及合成旋转。
 - KDE Plasma/Wayland 已实际切换到桌面并返回 Game Mode。KDE 使用 `1440×3200@120 Hz`、横屏旋转和 1.5 倍缩放；双向切换通过 `session-control` 回退完成。
 - GPU 实测：Mesa `26.3.0`、FD725、OpenGL 4.6、OpenGL ES 3.2、Turnip Adreno 725、Vulkan 1.4.363，硬件加速开启。
@@ -125,6 +125,14 @@
 - 重开用户音频会话后 PCM 可以推进，但 Game Mode 与原生 `pw-play` 仍无声；输出总线录音有正常波形。ALSA 绕过 PipeWire 直放时，两种周期 `480/3840` 与 `6240/24960` 都能实际发声，两颗 AW88261 均为播放态 `04=3240`。禁用 PipeWire mmap 后 PCM 访问模式变为 `RW_INTERLEAVED`，但当时仍未恢复声音。
 - 诊断过程中整机卡死，用户长按电源键强制重启。新启动仍记录一次 APM 状态查询超时，但 Game Mode 随后由用户确认声音恢复；保留用户当前音量，不再重启 ADSP 或音频服务。
 - `mondrian-audio-recovery.service` 的原检查发生在 APM 超时之前，未执行恢复动作，现已从手机禁用并移除，不作为本次恢复措施。手机保留当前 WirePlumber `api.alsa.disable-mmap=true` 配置，不在可用会话中继续变更。
+
+## 2026-12-06 Waydroid ARM64 GAPPS
+
+- 已使用 Waydroid 1.6.3 初始化官方 `arm64_only` GAPPS 镜像：LineageOS 20 / Android 13 system `20260927`，MAINLINE vendor `20261022`。OTA 根地址固定为 `https://ota.waydro.id/system` 与 `https://ota.waydro.id/vendor`，镜像和 Android 数据只保留在手机本地。
+- 原内核缺少 `CONFIG_PSI`，导致 `lmkd` 在启动完成前连续退出并终止 LXC。已启用 `CONFIG_PSI=y`、关闭 `CONFIG_PSI_DEFAULT_DISABLED`，重编内核和配套模块；用户授权后仅通过 Fastboot 刷入 `boot_b`。冷启动后 `/proc/pressure/memory` 正常，系统为 `running`，GPU、声卡、Wi-Fi 和蓝牙在线。
+- `waydroid-container.service` 已设为 enabled，Android 首次启动完成，`sys.boot_completed=1`、`init.svc.lmkd=running`，容器地址为 `192.168.240.112/24`。网关、互联网与 DNS 实测通过，NAT 和转发现有规则正常计数。
+- Android 渲染使用 `minigbm_gbm_mesa`、Mesa EGL 和 Freedreno Vulkan，完整界面已实际截图确认。Google Play 服务 `23.10.15`、Play 商店 `35.0.15` 和 GSF 均已安装，Play 商店已打开中文登录页面，Google 账户由用户自行登录。
+- 当前在 Plasma Wayland 使用；可从应用菜单启动 Waydroid，或先执行 `waydroid session start`，再执行 `waydroid show-full-ui`。测试截图保存在 `tests/results/waydroid-gapps-first-boot.png` 与 `waydroid-play-store.png`，不提交账户或 Android 数据。
 
 ## 私有数据约束
 
