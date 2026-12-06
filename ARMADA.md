@@ -119,6 +119,13 @@
 - 已重建并安装签名 IPA 与 `libcamera.so.0.7.2`，Plasma Camera 主摄近远切换连续完成序号 0–9 的扫描和合焦，用户实测确认“对焦正常”。应用日志保存在 `tests/results/k60-plasma-camera-af-20261206.txt`。
 - 当前完整实现已重新导出到 `src/libcamera-0.7.2-patches/0004-libcamera-add-softisp-cdaf-and-tap-focus.patch`，并对修改后的源码树执行反向应用检查通过。五组 libcamera 补丁已在干净 `191e202` 树上依次应用，并与实机测试源码树逐文件比较一致；PipeWire 1.6.12 方向补丁与 Freedom hexagonrpc 补丁也已通过干净树应用检查。代码已提交到 `linux-mondrian-armada` 公开仓库。
 
+## 2026-12-06 Game Mode 无声诊断与重启恢复
+
+- 故障启动中声卡、双扬声器节点和功放开关均存在，但首个 PCM 会话曾停在 `RUNNING hw_ptr=0 appl_ptr=3552`。内核在声卡注册前记录 `qcom-apm ... CMD timeout for [1001021] opcode`，即 `APM_CMD_GET_SPF_STATE` 在 ADSP 音频域就绪前超时。
+- 重开用户音频会话后 PCM 可以推进，但 Game Mode 与原生 `pw-play` 仍无声；输出总线录音有正常波形。ALSA 绕过 PipeWire 直放时，两种周期 `480/3840` 与 `6240/24960` 都能实际发声，两颗 AW88261 均为播放态 `04=3240`。禁用 PipeWire mmap 后 PCM 访问模式变为 `RW_INTERLEAVED`，但当时仍未恢复声音。
+- 诊断过程中整机卡死，用户长按电源键强制重启。新启动仍记录一次 APM 状态查询超时，但 Game Mode 随后由用户确认声音恢复；保留用户当前音量，不再重启 ADSP 或音频服务。
+- `mondrian-audio-recovery.service` 的原检查发生在 APM 超时之前，未执行恢复动作，现已从手机禁用并移除，不作为本次恢复措施。手机保留当前 WirePlumber `api.alsa.disable-mmap=true` 配置，不在可用会话中继续变更。
+
 ## 私有数据约束
 
 `device-backup/`、`build/device/`、原厂固件、蓝牙地址、传感器注册表、SSH 私钥和构建产物均只保存在本机，已加入 `.gitignore`，不进入公开仓库或推送内容。

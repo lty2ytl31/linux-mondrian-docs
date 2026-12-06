@@ -12,6 +12,7 @@
 - GNSS 已完成 MPSS、QMI LOC、UTC、49/49 片 XTRA3 星历注入、12 颗卫星 3D 定位、gpsd 转发和 GeoClue 定位。日志只记录状态和误差，不记录坐标。
 - Mesa 必须保持 ArmadaOS 定制 `26.3.0-1.fc44.armada`，不要用 Fedora `26.2.8` 替换。DebayerEGL 当前使用 FD725 / Mesa 26.3.0，约 4.16 ms/帧。
 - `steamos-manager`、zram 和 `armada-steam-pinyin.service` 保持屏蔽；FEX GuestOS 与 nftables 防护已恢复。
+- 2026-12-06 Game Mode 无声时，ALSA 直放正常而 PipeWire 无声，启动日志有 `APM_CMD_GET_SPF_STATE` 超时。整机卡死后由用户强制重启，用户已确认 Game Mode 声音恢复；当前不重启音频服务。检查过早的 `mondrian-audio-recovery.service` 已禁用并移除，保留当前 WirePlumber 禁用 mmap 配置。
 
 ## 当前启动与连接
 
