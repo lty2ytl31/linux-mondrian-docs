@@ -1,11 +1,15 @@
 # Redmi K60 (Mondrian) Linux 移植
 
-本仓库记录 Redmi K60 的 Linux 适配进度和上游 `make` 编译方法。内核源码与设备树维护在 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian)，Debian 用户空间模块和系统配置维护在 [linux-mondrian-debian 仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)。
+本仓库记录 Redmi K60 的 Linux 适配进度和上游 `make` 编译方法。内核源码与设备树维护在 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian)，当前 ArmadaOS Freedom 构建代码与补丁维护在 [linux-mondrian-armada 仓库](https://git.ltyliu.top/liu/linux-mondrian-armada)，Debian 用户空间模块和系统配置维护在 [linux-mondrian-debian 仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)。
+
+当前手机运行 ArmadaOS Freedom ARM64 + KDE / Game Mode。请优先阅读 [ArmadaOS Freedom 当前状态](ARMADA.md) 和 [最新交接文档](HANDOFF.md)；下文 Debian / GNOME 内容保留为历史适配记录和可复用构建资料。
 
 ## 目录
 
+- [ArmadaOS Freedom 当前状态](ARMADA.md)
+- [最新交接文档](HANDOFF.md)
 - [设备](#设备)
-- [适配状态](#适配状态)
+- [Debian / GNOME 历史适配状态](#debian--gnome-历史适配状态)
 - [Wi-Fi（QCA6490）](#wi-fiqca6490)
 - [新增外设适配要点](#新增外设适配要点)
 - [编译内核](#编译内核)
@@ -31,11 +35,11 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 - SoC：Qualcomm SM8475
 - 内存与存储：16 GiB RAM、512 GB UFS
 - 内核基线：Linux stable v7.3.4
-- 系统目标：Debian 13 ARM64 + GNOME
+- 当前系统：ArmadaOS Freedom ARM64 + KDE / Game Mode；历史系统：Debian 13 ARM64 + GNOME
 
-## 适配状态
+## Debian / GNOME 历史适配状态
 
-状态更新：2026-12-02。
+状态更新：2026-12-02。下表记录 Debian / GNOME 阶段结果；当前 ArmadaOS Freedom 状态以 [ARMADA.md](ARMADA.md) 为准。
 
 | 项目 | 当前状态 |
 | --- | --- |
