@@ -12,11 +12,13 @@
 - GNSS 已完成 MPSS、QMI LOC、UTC、49/49 片 XTRA3 星历注入、12 颗卫星 3D 定位、gpsd 转发和 GeoClue 定位。日志只记录状态和误差，不记录坐标。
 - Mesa 必须保持 ArmadaOS 定制 `26.3.0-1.fc44.armada`，不要用 Fedora `26.2.8` 替换。DebayerEGL 当前使用 FD725 / Mesa 26.3.0，约 4.16 ms/帧。
 - `steamos-manager`、zram 和 `armada-steam-pinyin.service` 保持屏蔽；FEX GuestOS 与 nftables 防护已恢复。
+- 2026-12-06 Waydroid 1.6.3 已安装官方 ARM64-only GAPPS 镜像，Android 13、Google Play 服务、GSF 和 Play 商店均正常；完整 Android 界面、GPU 渲染、网络及 Play 商店中文登录页已实测。当前停留在 Play 商店登录页，Google 账户由用户自行登录。
+- 2026-12-06 Game Mode 无声时，ALSA 直放正常而 PipeWire 无声，启动日志有 `APM_CMD_GET_SPF_STATE` 超时。整机卡死后由用户强制重启，用户已确认 Game Mode 声音恢复；当前不重启音频服务。检查过早的 `mondrian-audio-recovery.service` 已禁用并移除，保留当前 WirePlumber 禁用 mmap 配置。
 
 ## 当前启动与连接
 
-- 当前 `boot_b` 镜像：`out/mondrian-armada/deploy/camera-rotation-v2/mondrian-armada-camera.img`。
-- 当前内核发布名：`7.3.4-k60-full-00023-g9a9e1fdbaf71-dirty`。镜像包含四摄方向 DTB、u_serial 修复、initramfs、nftables/NAT 和 FEX GuestOS 支持。Gitea 内核 `main` 已推送至 `5655859f9e810ff46ae9c356befd72319b26731f`，两个目标文件与实机测试工作树逐字节一致。
+- 当前 `boot_b` 镜像：`out/mondrian-armada/deploy/waydroid-psi-v1/mondrian-armada-waydroid-psi.img`。
+- 当前内核发布名：`7.3.4-k60-full-00023-g9a9e1fdbaf71-dirty`。镜像包含四摄方向 DTB、u_serial 修复、initramfs、nftables/NAT 和 FEX GuestOS 支持，并默认启用 PSI 供 Waydroid 使用。Gitea 内核 `main` 已推送至 `5655859f9e810ff46ae9c356befd72319b26731f`，两个目标文件与实机测试工作树逐字节一致。
 - USB NCM 因内建 `g_serial` 占用唯一 UDC 而屏蔽；救援和串口登录使用原生 `ttyGS0`，常规 SSH 使用 Wi-Fi。
 - SSH 私钥只保存在本机，不得复制到公开仓库。公开文档不记录设备地址和账户密码。
 - CAMSS 独占取流。命令行测试 `cam` 前关闭 Plasma Camera；遇到 `/dev/media0` busy 时停止 WirePlumber，测试后重新启动。桌面使用期间保持相机单实例。
