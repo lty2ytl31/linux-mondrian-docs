@@ -1,6 +1,6 @@
 # Redmi K60 (Mondrian) Linux 移植
 
-本仓库记录 Redmi K60 的 Linux 适配进度和上游 `make` 编译方法。内核源码与设备树维护在 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian)，当前 ArmadaOS Freedom 构建代码与补丁维护在 [linux-mondrian-armada 仓库](https://git.ltyliu.top/liu/linux-mondrian-armada)，Debian 用户空间模块和系统配置维护在 [linux-mondrian-debian 仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)。
+本仓库记录 Redmi K60 的 Linux 适配进度和上游 `make` 编译方法。内核源码与设备树维护在 [linux-mondrian 内核仓库](https://github.com/lty2ytl31/linux-mondrian)，当前 ArmadaOS Freedom 构建代码与补丁维护在 [linux-mondrian-armada 仓库](https://github.com/lty2ytl31/linux-mondrian-armada)，Debian 用户空间模块和系统配置维护在 [linux-mondrian-debian 仓库](https://github.com/lty2ytl31/linux-mondrian-debian)。
 
 当前手机运行 ArmadaOS Freedom ARM64 + KDE / Game Mode。请优先阅读 [ArmadaOS Freedom 当前状态](ARMADA.md) 和 [最新交接文档](HANDOFF.md)；下文 Debian / GNOME 内容保留为历史适配记录和可复用构建资料。
 
@@ -67,7 +67,7 @@ Wi-Fi 天线供电 L7E 当前保持开启；后续电源管理适配时改为随
 | 屏下指纹与 TEE | 用户要求暂停；QTEE 初始化、LHBM 补光与 BinderFS 已通过，Android 服务管理环境停在测试服务注册阶段，详见 [指纹适配记录](FINGERPRINT.md) |
 | 尚未适配 | 蜂窝网络、无线充电与磁盘休眠（hibernation，已暂停） |
 
-内核适配源码和设备树已合并至 [linux-mondrian 内核仓库](https://git.ltyliu.top/liu/linux-mondrian) `main` 分支（初始合并提交 `f2375f7` 起持续更新），只包含内核源码和设备树，不含构建产物或原厂固件。Debian 用户空间模块、音频拓扑源码、UCM2、`libcamera`/`vkmark`/`gnome-shell`/`libgtop` 补丁、系统规则与启动辅助脚本维护在 [linux-mondrian-debian 仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)。
+内核适配源码和设备树已合并至 [linux-mondrian 内核仓库](https://github.com/lty2ytl31/linux-mondrian) `main` 分支（初始合并提交 `f2375f7` 起持续更新），只包含内核源码和设备树，不含构建产物或原厂固件。Debian 用户空间模块、音频拓扑源码、UCM2、`libcamera`/`vkmark`/`gnome-shell`/`libgtop` 补丁、系统规则与启动辅助脚本维护在 [linux-mondrian-debian 仓库](https://github.com/lty2ytl31/linux-mondrian-debian)。
 
 ## 新增外设适配要点
 
@@ -257,8 +257,8 @@ export DTB_TARGET="qcom/sm8475-xiaomi-mondrian-native-display.dtb"
 
 mkdir -p "$WORKSPACE/out"
 
-git clone https://git.ltyliu.top/liu/linux-mondrian.git "$KERNEL_SRC"
-git clone https://git.ltyliu.top/liu/linux-mondrian-debian.git "$DEBIAN_REPO"
+git clone https://github.com/lty2ytl31/linux-mondrian.git "$KERNEL_SRC"
+git clone https://github.com/lty2ytl31/linux-mondrian-debian.git "$DEBIAN_REPO"
 
 # 确认分支与基线版本
 git -C "$KERNEL_SRC" checkout main
@@ -646,7 +646,7 @@ sudo qbootctl -m 1
 Redmi K60（Debian 13 ARM64）的用户空间软件来源分为两层：
 
 1. **Debian 官方 / 镜像 APT 仓库**（`trixie`、`trixie-updates`、`trixie-backports`、`trixie-security`）：提供基础系统、GNOME 桌面、PipeWire、编译工具链与构建依赖。
-2. **项目用户空间源码模块仓库**（`https://git.ltyliu.top/liu/linux-mondrian-debian.git`）：提供面向 Redmi K60 的软件包补丁与 `.deb` 构建脚本（`libcamera`、`vkmark`、`libgtop`）、AudioReach 音频拓扑与 UCM2、相机对焦/GPU 旋转层、SLPI 传感器与自动亮度/手电筒服务、GNSS 桥接、电源/蓝牙配置和系统规则。
+2. **项目用户空间源码模块仓库**（`https://github.com/lty2ytl31/linux-mondrian-debian.git`）：提供面向 Redmi K60 的软件包补丁与 `.deb` 构建脚本（`libcamera`、`vkmark`、`libgtop`）、AudioReach 音频拓扑与 UCM2、相机对焦/GPU 旋转层、SLPI 传感器与自动亮度/手电筒服务、GNSS 桥接、电源/蓝牙配置和系统规则。
 
 > 说明：本项目不托管在线预编译 `.deb` APT 源；所有 `+mondrian*` 定制软件包均通过 `linux-mondrian-debian` 中的补丁与脚本在本地构建，可直接安装，也可按本节 3.4 搭为本地/离线 APT 仓库统一分发。
 
@@ -764,7 +764,7 @@ sudo apt-get build-dep -y vkmark
 
 ```sh
 export DEBIAN_REPO="$HOME/linux-mondrian-debian"
-git clone https://git.ltyliu.top/liu/linux-mondrian-debian.git "$DEBIAN_REPO"
+git clone https://github.com/lty2ytl31/linux-mondrian-debian.git "$DEBIAN_REPO"
 cd "$DEBIAN_REPO"
 ```
 
@@ -1794,8 +1794,8 @@ gnome-extensions info mondrian-auto-brightness@ltyliu.top | grep -E '状态|Stat
 
 ## 源码与仓库索引
 
-- [内核仓库 `main`](https://git.ltyliu.top/liu/linux-mondrian/src/branch/main)
-- [Debian 系统模块仓库](https://git.ltyliu.top/liu/linux-mondrian-debian)
+- [内核仓库 `main`](https://github.com/lty2ytl31/linux-mondrian/tree/main)
+- [Debian 系统模块仓库](https://github.com/lty2ytl31/linux-mondrian-debian)
 - [指纹适配记录与用户态工具](FINGERPRINT.md)
-- [Mondrian 板级 DTS](https://git.ltyliu.top/liu/linux-mondrian/src/branch/main/arch/arm64/boot/dts/qcom/sm8475-xiaomi-mondrian.dts)
-- [Qualcomm DTS Makefile 注册项](https://git.ltyliu.top/liu/linux-mondrian/src/branch/main/arch/arm64/boot/dts/qcom/Makefile)
+- [Mondrian 板级 DTS](https://github.com/lty2ytl31/linux-mondrian/blob/main/arch/arm64/boot/dts/qcom/sm8475-xiaomi-mondrian.dts)
+- [Qualcomm DTS Makefile 注册项](https://github.com/lty2ytl31/linux-mondrian/blob/main/arch/arm64/boot/dts/qcom/Makefile)

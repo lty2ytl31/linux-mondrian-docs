@@ -1,6 +1,6 @@
 # Redmi K60 ArmadaOS Freedom 适配状态（2026-12-06）
 
-代码仓库：[linux-mondrian-armada](https://git.ltyliu.top/liu/linux-mondrian-armada)。内核与 DTS：[linux-mondrian](https://git.ltyliu.top/liu/linux-mondrian)。
+代码仓库：[linux-mondrian-armada](https://github.com/lty2ytl31/linux-mondrian-armada)。内核与 DTS：[linux-mondrian](https://github.com/lty2ytl31/linux-mondrian)。
 
 ## 已确定方案
 
@@ -44,7 +44,7 @@
 - 传感器冷启动已通过：`hexagonrpcd` 的无效 systemd 设备依赖已移除，`mondrian-slpi-restart` 每次开机在 `ExecStartPre` 重建一次 SLPI 会话，沿用旧 Debian 已验证的原始注册表映射。加速度计、环境光、陀螺仪和磁力计均自动发现，实测平放输出约 `(-0.64, +1.01, +9.39) m/s²`、`face-up`，SensorProxy 与内核 IIO 桥均上线。自动旋转已开启。
 - 本地 `hexagonrpc` 包已加入 SM8475 `registry/../<name>` 写路径规范化补丁并完成 ARM64 构建，3 项上游测试通过；当前启动路径使用已验证的原始只读映射，不启用该实验性可写映射。
 - 旧内核未启用的 zram 实例已屏蔽，启动等待任务已清空，`systemctl is-system-running` 为 `running`，失败服务为零。
-- `build/build-direct-rootfs.py` 已加入串口登录、SSH、日志目录、账户 home 权限及旧内核兼容服务配置；`build/mondrian-normal-init` 为当前正常启动 init。构建脚本、设备配置和补丁已整理到公开仓库 `https://git.ltyliu.top/liu/linux-mondrian-armada`。
+- `build/build-direct-rootfs.py` 已加入串口登录、SSH、日志目录、账户 home 权限及旧内核兼容服务配置；`build/mondrian-normal-init` 为当前正常启动 init。构建脚本、设备配置和补丁已整理到公开仓库 `https://github.com/lty2ytl31/linux-mondrian-armada`。
 
 ## 2026-12-05 Decky UU 加速器修复
 

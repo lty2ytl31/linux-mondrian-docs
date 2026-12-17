@@ -24,7 +24,7 @@
 - 原厂指纹圆区在原生 1440×3200 屏幕的 `(720, 2882)`，半径 124 px。触指会话由同一进程持有 GPIO40 中断和 GPIO41 复位，按下时补光、松手关闭，取消时正常卸载并清理。
 - 真实按压期间 GPIO40 没有新增边沿；触指会话尚未发起传感器采集。
 
-内核实现位于 [M11A 面板驱动](https://git.ltyliu.top/liu/linux-mondrian/src/branch/main/drivers/gpu/drm/panel/panel-xiaomi-m11a-42-02-0a.c)，用户态 ABI 位于 [fingerprint_hbm ABI](https://git.ltyliu.top/liu/linux-mondrian/src/branch/main/Documentation/ABI/testing/sysfs-driver-panel-xiaomi-m11a-42-02-0a)。
+内核实现位于 [M11A 面板驱动](https://github.com/lty2ytl31/linux-mondrian/blob/main/drivers/gpu/drm/panel/panel-xiaomi-m11a-42-02-0a.c)，用户态 ABI 位于 [fingerprint_hbm ABI](https://github.com/lty2ytl31/linux-mondrian/blob/main/Documentation/ABI/testing/sysfs-driver-panel-xiaomi-m11a-42-02-0a)。
 
 ### BinderFS
 
@@ -42,7 +42,7 @@
 - 原厂 `init second_stage` 已在私有 PID/mount/IPC 命名空间内实际运行：属性 sockets 创建成功，挂载命名空间初始化完成，两个管理器均由 `init` 拉起。
 - `servicemanager` 完成 `BINDER_VERSION` 和 `BINDER_SET_CONTEXT_MGR_EXT`；属性服务最终返回成功响应，查询客户端已打开 `/dev/binder` 并发出事务。
 
-用户态源码、测试接口和复现脚本位于 [linux-mondrian-debian/fingerprint](https://git.ltyliu.top/liu/linux-mondrian-debian/src/branch/main/fingerprint)。
+用户态源码、测试接口和复现脚本位于 [linux-mondrian-debian/fingerprint](https://github.com/lty2ytl31/linux-mondrian-debian/tree/main/fingerprint)。
 
 ## 暂停时的调试位置
 

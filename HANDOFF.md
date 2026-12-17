@@ -55,12 +55,12 @@
 
 ## 仓库与代码位置
 
-| 内容 | 本地位置 | Gitea |
+| 内容 | 本地位置 | GitHub |
 | --- | --- | --- |
-| 内核与 DTS | `sources/linux-7.3.4`；推送工作树 `out/linux-mondrian-fingerprint-sync` | `https://git.ltyliu.top/liu/linux-mondrian` |
-| ArmadaOS Freedom K60 构建、配置和用户态补丁 | `linux-mondrian-armada`；原始构建工作区 `out/mondrian-armada` | `https://git.ltyliu.top/liu/linux-mondrian-armada` |
-| Debian/GNOME 用户态适配 | `linux-mondrian-debian` | `https://git.ltyliu.top/liu/linux-mondrian-debian` |
-| 适配文档 | `linux-mondrian-docs` | `https://git.ltyliu.top/liu/linux-mondrian-docs` |
+| 内核与 DTS | `sources/linux-7.3.4`；推送工作树 `out/linux-mondrian-fingerprint-sync` | `https://github.com/lty2ytl31/linux-mondrian` |
+| ArmadaOS Freedom K60 构建、配置和用户态补丁 | `linux-mondrian-armada`；原始构建工作区 `out/mondrian-armada` | `https://github.com/lty2ytl31/linux-mondrian-armada` |
+| Debian/GNOME 用户态适配 | `linux-mondrian-debian` | `https://github.com/lty2ytl31/linux-mondrian-debian` |
+| 适配文档 | `linux-mondrian-docs` | `https://github.com/lty2ytl31/linux-mondrian-docs` |
 
 - Gitea 内核 `main` 是独立同步历史。不要直接推送本地完整 stable 分支；在同步工作树只应用目标改动。宿主机迁移残留了大量符号链接 typechange，禁止在内核工作树使用 `git add -A`。
 - ArmadaOS Freedom 新仓为公开仓库。只提交自有构建代码、配置、补丁和脱敏测试记录；第三方文件保留原许可。
